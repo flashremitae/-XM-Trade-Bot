@@ -1,14 +1,26 @@
-# Backend and MT5 bridge (planned)
+# XM Trade Bot API
 
-The backend will host signal calculations, authenticated dashboard APIs, notification delivery, persistent bot state, and a Windows-hosted MT5 adapter.
+Demo-only FastAPI scaffold for the Android dashboard.
 
-## Mandatory safety requirements
-- Demo account allowlist and explicit demo-mode verification.
-- Execution disabled by default.
-- Require successful pre-trade notification before any order request.
-- Validate broker symbol metadata, volume steps, tick value, stop distances, spread, trading session, and filling mode from the connected terminal.
-- Persist daily starting equity, realized and floating P/L, risk limits, position identifiers, and idempotency keys.
-- Enforce mandatory stop loss, exposure limits, daily loss lockout, stale-data rejection, and emergency stop.
-- Never accept broker passwords through the mobile app or commit secrets to Git.
+## Run in GitHub Codespaces
 
-A standard MT5 Python integration requires a compatible desktop terminal, normally on Windows. Android is the remote dashboard, not the MT5 execution host.
+From the repository root:
+
+```bash
+cd /workspaces/-XM-Trade-Bot
+python -m venv .venv
+source .venv/bin/activate
+pip install -r backend/requirements.txt
+uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+Codespaces should offer to make port 8000 available. Keep it private unless you have a specific reason to make it public.
+
+## Endpoints
+
+- `GET /health` — confirms the API is running and explicitly reports MT5 disconnected and order execution disabled.
+- `GET /api/markets` — returns GOLD and BTCUSD as disconnected until broker-specific quotes arrive from the XM MT5 bridge.
+
+## Safety
+
+This API does not connect to MetaTrader 5, retrieve live quotes, generate trade signals, or place/modify/close orders. Android MT5 cannot host the execution terminal. A compatible Windows MT5 terminal/bridge is required for broker-specific quotes and demo execution. Never put broker passwords, investor passwords, tokens, or API secrets in Git.
