@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "XM Trade Bot",
+    "slug": "xm-trade-bot",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "android": { "package": "com.flashremitae.xmtradebot" }
+  }
+}
