@@ -22,7 +22,7 @@ app.add_middleware(
 )
 
 QUOTE_MAX_AGE_SECONDS = 20
-CANDLE_MAX_AGE_SECONDS = 1800
+CANDLE_MAX_AGE_SECONDS = 7200
 latest_quotes: dict[str, dict] = {}
 latest_candles: dict[str, dict[str, list[dict]]] = {}
 
