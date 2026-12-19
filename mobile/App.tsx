@@ -30,6 +30,7 @@ function MarketCard({ market }: { market: Market }) {
 
 export default function App() {
   const [markets, setMarkets] = useState<Market[]>([]);
+  const [signals, setSignals] = useState<any[]>([]);
   const [apiStatus, setApiStatus] = useState("CHECKING");
   const [executionEnabled, setExecutionEnabled] = useState(false);
   const [monitoring, setMonitoring] = useState(true);
@@ -40,17 +41,20 @@ export default function App() {
     let active = true;
     const refresh = async () => {
       try {
-        const [healthResponse, marketsResponse] = await Promise.all([
+        const [healthResponse, marketsResponse, signalsResponse] = await Promise.all([
           fetch(API_URL + "/health"),
-          fetch(API_URL + "/api/markets")
+          fetch(API_URL + "/api/markets"),
+          fetch(API_URL + "/api/signals")
         ]);
-        if (!healthResponse.ok || !marketsResponse.ok) throw new Error("API request failed");
+        if (!healthResponse.ok || !marketsResponse.ok || !signalsResponse.ok) throw new Error("API request failed");
         const health = await healthResponse.json();
         const marketData: Market[] = await marketsResponse.json();
+        const signalData = await signalsResponse.json();
         if (!active) return;
         setApiStatus(health.status === "ok" ? "CONNECTED" : "UNAVAILABLE");
         setExecutionEnabled(health.order_execution_enabled === true);
         setMarkets(marketData);
+        setSignals(signalData.signals ?? []);
         setLastChecked(new Date().toLocaleTimeString());
       } catch {
         if (!active) return;
@@ -97,19 +101,12 @@ export default function App() {
       {markets.length ? markets.map(market => <MarketCard key={market.symbol} market={market} />) : <View style={styles.marketCard}><Text style={styles.muted}>Waiting for market API response…</Text></View>}
 
       <Text style={styles.section}>Strategy monitor</Text>
-      <View style={styles.panel}>
-        <View style={styles.row}>
-          <Text style={styles.signal}>WAITING FOR CANDLES</Text>
-          <Text style={styles.tag}>NO TRADE</Text>
-        </View>
-        <Text style={styles.body}>The strategy needs verified M15 and H1 candle history. The current backend supplies quotes only, so no entry signal can be calculated yet.</Text>
-        <View style={styles.rule} />
-        <Text style={styles.panelTitle}>Planned signal checks</Text>
-        <Text style={styles.bullet}>• H1 trend confirmation using EMA 20 / EMA 50</Text>
-        <Text style={styles.bullet}>• M15 entry confirmation in the H1 trend direction</Text>
-        <Text style={styles.bullet}>• Spread, fresh-data and stop-distance safety checks</Text>
-        <Text style={styles.bullet}>• No signal when candles are missing or stale</Text>
-      </View>
+      {signals.length ? signals.map(signal => <View key={signal.symbol} style={styles.panel}>
+        <View style={styles.row}><Text style={styles.panelTitle}>{signal.symbol}</Text><Text style={styles.tag}>{signal.status}</Text></View>
+        <Text style={styles.body}>H1 trend: {signal.h1_trend} • M15: {signal.m15_confirmation}</Text>
+        <Text style={styles.muted}>{signal.reason}</Text>
+        <Text style={styles.muted}>Monitoring only • No order execution</Text>
+      </View>) : <View style={styles.panel}><Text style={styles.signal}>NO TRADE</Text><Text style={styles.body}>Waiting for strategy data from the demo MT5 bridge.</Text></View>}
 
       <Text style={styles.section}>Risk safeguards (proposed)</Text>
       <View style={styles.panel}>
