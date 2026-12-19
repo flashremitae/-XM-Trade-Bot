@@ -23,8 +23,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-QUOTE_MAX_AGE_SECONDS = 20
-CANDLE_MAX_AGE_SECONDS = 7200
+QUOTE_MAX_AGE_SECONDS = 90
+CANDLE_MAX_AGE_SECONDS = 172800
+SYMBOLS = ["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash", "US500Cash", "NETH25Cash", "OILCash"]
+SYMBOL_NAMES = {"GOLD":"Gold", "SILVER":"Silver", "BTCUSD":"Bitcoin / US Dollar", "ETHUSD":"Ethereum / US Dollar", "GER40Cash":"Germany 40 Cash", "US100Cash":"US 100 Cash", "US30Cash":"Wall Street 30 Cash", "US500Cash":"US 500 Cash", "NETH25Cash":"Netherlands 25 Cash", "OILCash":"WTI Oil Cash"}
 latest_quotes: dict[str, dict] = {}
 latest_candles: dict[str, dict[str, list[dict]]] = {}
 
@@ -40,7 +42,7 @@ class MarketStatus(BaseModel):
 
 
 class QuoteUpdate(BaseModel):
-    symbol: Literal["GOLD", "BTCUSD"]
+    symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash", "US500Cash", "NETH25Cash", "OILCash"]
     bid: float = Field(gt=0)
     ask: float = Field(gt=0)
     time_utc: datetime
@@ -49,7 +51,7 @@ class QuoteUpdate(BaseModel):
 class QuoteBatch(BaseModel):
     environment: Literal["demo"]
     broker_server: str
-    quotes: list[QuoteUpdate] = Field(min_length=1, max_length=2)
+    quotes: list[QuoteUpdate] = Field(min_length=1, max_length=10)
 
 
 class Candle(BaseModel):
@@ -63,13 +65,13 @@ class Candle(BaseModel):
 class CandleSeries(BaseModel):
     symbol: Literal["GOLD", "BTCUSD"]
     timeframe: Literal["M15", "H1"]
-    candles: list[Candle] = Field(min_length=50, max_length=200)
+    candles: list[Candle] = Field(min_length=50, max_length=300)
 
 
 class CandleBatch(BaseModel):
     environment: Literal["demo"]
     broker_server: str
-    series: list[CandleSeries] = Field(min_length=1, max_length=4)
+    series: list[CandleSeries] = Field(min_length=1, max_length=20)
 
 
 def authorize_bridge(authorization: str | None):
@@ -119,10 +121,7 @@ def health():
 def markets():
     now = datetime.now(timezone.utc)
     results = []
-    for symbol, display_name in (
-        ("GOLD", "Gold / XAUUSD"),
-        ("BTCUSD", "Bitcoin / US Dollar"),
-    ):
+    for symbol in SYMBOLS:
         quote = latest_quotes.get(symbol)
         fresh = bool(
             quote
@@ -131,7 +130,7 @@ def markets():
         results.append(
             MarketStatus(
                 symbol=symbol,
-                display_name=display_name,
+                display_name=SYMBOL_NAMES[symbol],
                 status="connected" if fresh else "disconnected",
                 bid=quote["bid"] if fresh else None,
                 ask=quote["ask"] if fresh else None,
@@ -141,55 +140,54 @@ def markets():
         )
     return results
 
-
 @app.get("/api/signals")
 def signals():
     now = datetime.now(timezone.utc)
     output = []
-    for symbol in ("GOLD", "BTCUSD"):
+    for symbol in SYMBOLS:
         frames = latest_candles.get(symbol, {})
-        h1 = frames.get("H1", [])
-        m15 = frames.get("M15", [])
+        h1, m15 = frames.get("H1", []), frames.get("M15", [])
         item = {
-            "symbol": symbol,
-            "status": "NO_TRADE",
-            "direction": None,
-            "reason": "Waiting for at least 50 fresh H1 and M15 candles from the XM demo bridge.",
-            "h1_trend": "UNKNOWN",
-            "m15_confirmation": "UNKNOWN",
-            "order_execution_enabled": False,
+            "symbol": symbol, "status": "NO_TRADE", "direction": None,
+            "reason": "Waiting for sufficient fresh H1 and M15 candles.",
+            "h1_trend": "UNKNOWN", "m15_confirmation": "UNKNOWN",
+            "rsi14": None, "order_execution_enabled": False,
         }
-        if len(h1) >= 50 and len(m15) >= 50:
+        if len(h1) >= 205 and len(m15) >= 60:
             h1_age = (now - h1[-1]["time_utc"]).total_seconds()
             m15_age = (now - m15[-1]["time_utc"]).total_seconds()
             if 0 <= h1_age <= 7200 and 0 <= m15_age <= 1800:
-                h1_closes = [c["close"] for c in h1]
-                m15_closes = [c["close"] for c in m15]
-                h1_fast, h1_slow = ema(h1_closes, 20), ema(h1_closes, 50)
-                m15_fast = ema(m15_closes, 20)
-                previous_m15_fast = ema(m15_closes[:-1], 20)
-                bullish = h1_fast > h1_slow
-                bearish = h1_fast < h1_slow
+                hc = [c["close"] for c in h1]
+                mc = [c["close"] for c in m15]
+                h1_fast, h1_slow = ema(hc, 50), ema(hc, 200)
+                m15_fast = ema(mc, 50)
+                prev_fast = ema(mc[:-1], 50)
+                changes = [mc[i] - mc[i-1] for i in range(1, len(mc))]
+                gains = [max(x, 0.0) for x in changes[-14:]]
+                losses = [max(-x, 0.0) for x in changes[-14:]]
+                avg_gain, avg_loss = sum(gains)/14, sum(losses)/14
+                rsi = 100.0 if avg_loss == 0 and avg_gain > 0 else 50.0 if avg_loss == 0 else 100 - (100 / (1 + avg_gain/avg_loss))
+                item["rsi14"] = round(rsi, 2)
+                bullish, bearish = h1_fast > h1_slow, h1_fast < h1_slow
                 item["h1_trend"] = "BULLISH" if bullish else "BEARISH" if bearish else "FLAT"
-                crossed_up = m15_closes[-2] <= previous_m15_fast and m15_closes[-1] > m15_fast
-                crossed_down = m15_closes[-2] >= previous_m15_fast and m15_closes[-1] < m15_fast
-                if bullish and crossed_up:
-                    item.update(status="POTENTIAL_BUY_SETUP", direction="BUY", reason="H1 EMA20 is above EMA50 and the latest M15 close crossed above EMA20.", m15_confirmation="BULLISH_CROSS")
-                elif bearish and crossed_down:
-                    item.update(status="POTENTIAL_SELL_SETUP", direction="SELL", reason="H1 EMA20 is below EMA50 and the latest M15 close crossed below EMA20.", m15_confirmation="BEARISH_CROSS")
+                cross_up = mc[-2] <= prev_fast and mc[-1] > m15_fast
+                cross_down = mc[-2] >= prev_fast and mc[-1] < m15_fast
+                if bullish and cross_up and 50 <= rsi <= 70:
+                    item.update(status="POTENTIAL_BUY_SETUP", direction="BUY", reason="H1 EMA50 above EMA200; M15 close crossed above EMA50; RSI14 confirms bullish momentum.", m15_confirmation="BULLISH_CROSS")
+                elif bearish and cross_down and 30 <= rsi <= 50:
+                    item.update(status="POTENTIAL_SELL_SETUP", direction="SELL", reason="H1 EMA50 below EMA200; M15 close crossed below EMA50; RSI14 confirms bearish momentum.", m15_confirmation="BEARISH_CROSS")
                 else:
-                    item["m15_confirmation"] = "NO_CONFIRMED_CROSS"
-                    item["reason"] = "No matching M15 confirmation in the H1 trend direction."
+                    item["m15_confirmation"] = "NO_CONFIRMED_SETUP"
+                    item["reason"] = "No complete EMA/RSI confirmation."
             else:
                 item["reason"] = "Candle data is stale; signal calculation is blocked."
         output.append(item)
     return {
         "signals": output,
-        "strategy": "H1 EMA20/EMA50 trend with M15 EMA20 close-cross confirmation",
-        "disclaimer": "Research/demo monitoring only. Not a validated strategy or trade instruction.",
+        "strategy": "H1 EMA50/EMA200 trend + M15 EMA50 close-cross + RSI14 filter",
+        "disclaimer": "Experimental demo monitoring only; not a validated strategy or trade instruction.",
         "order_execution_enabled": False,
     }
-
 
 @app.post("/internal/mt5/quotes")
 def receive_quotes(payload: QuoteBatch, authorization: str | None = Header(default=None)):
