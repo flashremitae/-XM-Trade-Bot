@@ -15,6 +15,8 @@ BRIDGE_TOKEN = os.environ["MT5_BRIDGE_TOKEN"]
 EXPECTED_SERVER = "XMGlobalMU-MT5 2"
 SYMBOLS = ("GOLD", "BTCUSD")
 POLL_SECONDS = 2
+CANDLE_REFRESH_SECONDS = 60
+CANDLE_COUNT = 100
 
 
 def main():
@@ -38,6 +40,7 @@ def main():
     session = requests.Session()
     headers = {"Authorization": f"Bearer {BRIDGE_TOKEN}"}
     print("Read-only XM demo market-data bridge running. No order functions are used.")
+    last_candle_send = 0.0
 
     try:
         while True:
@@ -68,6 +71,34 @@ def main():
                 print(f"{datetime.now(timezone.utc).isoformat()} accepted: {response.json()}")
             else:
                 print("No valid ticks received; feed remains disconnected.")
+
+            if time.monotonic() - last_candle_send >= CANDLE_REFRESH_SECONDS:
+                series = []
+                for symbol in SYMBOLS:
+                    for timeframe_name, timeframe_value in (("M15", mt5.TIMEFRAME_M15), ("H1", mt5.TIMEFRAME_H1)):
+                        rates = mt5.copy_rates_from_pos(symbol, timeframe_value, 1, CANDLE_COUNT)
+                        if rates is None or len(rates) < 50:
+                            continue
+                        candles = [{
+                            "time_utc": datetime.fromtimestamp(int(bar["time"]), timezone.utc).isoformat(),
+                            "open": float(bar["open"]),
+                            "high": float(bar["high"]),
+                            "low": float(bar["low"]),
+                            "close": float(bar["close"]),
+                        } for bar in rates]
+                        series.append({"symbol": symbol, "timeframe": timeframe_name, "candles": candles})
+                if series:
+                    candle_response = session.post(
+                        f"{API_URL}/internal/mt5/candles",
+                        json={"environment": "demo", "broker_server": EXPECTED_SERVER, "series": series},
+                        headers=headers,
+                        timeout=10,
+                    )
+                    candle_response.raise_for_status()
+                    print(f"Candle series accepted: {candle_response.json()}")
+                else:
+                    print("Insufficient MT5 candle history; strategy remains NO TRADE.")
+                last_candle_send = time.monotonic()
 
             time.sleep(POLL_SECONDS)
     finally:
