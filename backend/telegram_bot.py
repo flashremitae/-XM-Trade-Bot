@@ -25,6 +25,7 @@ def _db():
     conn = sqlite3.connect(DB_PATH)
     conn.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS subscribers (chat_id TEXT PRIMARY KEY, kind TEXT NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS panels (chat_id TEXT PRIMARY KEY, message_id INTEGER NOT NULL)")
     conn.commit()
     return conn
 
@@ -93,7 +94,20 @@ def _panel_text() -> str:
 
 
 def _send_panel(chat_id: str):
-    _api("sendMessage", {"chat_id": chat_id, "text": _panel_text(), "reply_markup": _keyboard(_prefs())})
+    result = _api("sendMessage", {"chat_id": chat_id, "text": _panel_text(), "reply_markup": _keyboard(_prefs())})
+    with _db() as conn:
+        conn.execute("INSERT INTO panels(chat_id,message_id) VALUES(?,?) ON CONFLICT(chat_id) DO UPDATE SET message_id=excluded.message_id", (chat_id, result["message_id"]))
+        conn.commit()
+
+
+def _refresh_all_panels(prefs: dict[str, bool]):
+    with _db() as conn:
+        panels = conn.execute("SELECT chat_id,message_id FROM panels").fetchall()
+    for panel_chat_id, message_id in panels:
+        try:
+            _api("editMessageReplyMarkup", {"chat_id": panel_chat_id, "message_id": message_id, "reply_markup": _keyboard(prefs)})
+        except Exception:
+            log.exception("Could not refresh a Telegram control panel")
 
 
 def _send_message(chat_id: str, text: str):
@@ -173,11 +187,7 @@ def _handle_update(update: dict):
                 prefs = _prefs()
                 prefs[key] = not prefs[key]
                 _save_prefs(prefs)
-                _api("editMessageReplyMarkup", {
-                    "chat_id": chat_id,
-                    "message_id": message.get("message_id"),
-                    "reply_markup": _keyboard(prefs),
-                })
+                _refresh_all_panels(prefs)
                 _api("answerCallbackQuery", {"callback_query_id": callback_id, "text": f"{key.upper()} {'ON' if prefs[key] else 'OFF'}"})
         elif data == "status":
             try:
