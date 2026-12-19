@@ -79,7 +79,7 @@ def _keyboard(prefs: dict[str, bool]) -> dict:
          {"text": f"BTCUSD alerts: {'ON' if prefs['btc'] else 'OFF'}", "callback_data": "toggle:btc"}],
         [{"text": f"Strategy signals: {'ON' if prefs['signals'] else 'OFF'}", "callback_data": "toggle:signals"}],
         [{"text": f"Price updates: {'ON' if prefs['prices'] else 'OFF'}", "callback_data": "toggle:prices"}],
-        [{"text": f"System/risk alerts: {'ON' if prefs['system'] else 'OFF'}", "callback_data": "toggle:system"}],
+        [{"text": f"System/feed alerts: {'ON' if prefs['system'] else 'OFF'}", "callback_data": "toggle:system"}],
         [{"text": "Refresh status", "callback_data": "status"}],
     ]
     return {"inline_keyboard": rows}
