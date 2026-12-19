@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import closing
 import json
 import logging
 import os
@@ -31,13 +32,13 @@ def _db():
 
 
 def _get_setting(key: str, default: str = "") -> str:
-    with _db() as conn:
+    with closing(_db()) as conn:
         row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
     return row[0] if row else default
 
 
 def _set_setting(key: str, value: str):
-    with _db() as conn:
+    with closing(_db()) as conn:
         conn.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
         conn.commit()
 
@@ -95,13 +96,13 @@ def _panel_text() -> str:
 
 def _send_panel(chat_id: str):
     result = _api("sendMessage", {"chat_id": chat_id, "text": _panel_text(), "reply_markup": _keyboard(_prefs())})
-    with _db() as conn:
+    with closing(_db()) as conn:
         conn.execute("INSERT INTO panels(chat_id,message_id) VALUES(?,?) ON CONFLICT(chat_id) DO UPDATE SET message_id=excluded.message_id", (chat_id, result["message_id"]))
         conn.commit()
 
 
 def _refresh_all_panels(prefs: dict[str, bool]):
-    with _db() as conn:
+    with closing(_db()) as conn:
         panels = conn.execute("SELECT chat_id,message_id FROM panels").fetchall()
     for panel_chat_id, message_id in panels:
         try:
@@ -118,7 +119,7 @@ def _broadcast(text: str, category: str):
     prefs = _prefs()
     if category in ("gold", "btc", "signals", "prices", "system") and not prefs.get(category, False):
         return
-    with _db() as conn:
+    with closing(_db()) as conn:
         chats = conn.execute("SELECT chat_id FROM subscribers").fetchall()
     channel_id = os.getenv("TELEGRAM_CHANNEL_ID", "").strip() or _get_setting("channel_id")
     targets = {row[0] for row in chats}
@@ -160,7 +161,7 @@ def _handle_update(update: dict):
         if message.get("from", {}).get("id") is not None:
             sender_id = str(message["from"]["id"])
             if owner and sender_id == owner and chat.get("type") == "private":
-                with _db() as conn:
+                with closing(_db()) as conn:
                     conn.execute("INSERT OR IGNORE INTO subscribers(chat_id,kind) VALUES(?,?)", (chat_id, "personal"))
                     conn.commit()
                 if text.startswith("/start"):
