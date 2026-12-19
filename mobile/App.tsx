@@ -41,20 +41,29 @@ export default function App() {
     let active = true;
     const refresh = async () => {
       try {
-        const [healthResponse, marketsResponse, signalsResponse] = await Promise.all([
-          fetch(API_URL + "/health"),
-          fetch(API_URL + "/api/markets"),
-          fetch(API_URL + "/api/signals")
-        ]);
-        if (!healthResponse.ok || !marketsResponse.ok || !signalsResponse.ok) throw new Error("API request failed");
+        // Treat the health endpoint as the connection test. A failure in an
+        // optional data endpoint must not incorrectly mark the whole API offline.
+        const healthResponse = await fetch(API_URL + "/health");
+        if (!healthResponse.ok) throw new Error("Health endpoint unavailable");
         const health = await healthResponse.json();
-        const marketData: Market[] = await marketsResponse.json();
-        const signalData = await signalsResponse.json();
         if (!active) return;
         setApiStatus(health.status === "ok" ? "CONNECTED" : "UNAVAILABLE");
         setExecutionEnabled(health.order_execution_enabled === true);
-        setMarkets(marketData);
-        setSignals(signalData.signals ?? []);
+
+        const [marketsResult, signalsResult] = await Promise.allSettled([
+          fetch(API_URL + "/api/markets"),
+          fetch(API_URL + "/api/signals")
+        ]);
+        if (!active) return;
+
+        if (marketsResult.status === "fulfilled" && marketsResult.value.ok) {
+          const marketData: Market[] = await marketsResult.value.json();
+          if (active) setMarkets(marketData);
+        }
+        if (signalsResult.status === "fulfilled" && signalsResult.value.ok) {
+          const signalData = await signalsResult.value.json();
+          if (active) setSignals(signalData.signals ?? []);
+        }
         setLastChecked(new Date().toLocaleTimeString());
       } catch {
         if (!active) return;
