@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import sqlite3
+import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -20,6 +21,7 @@ DEFAULTS = {
     "system": True,
 }
 _last_snapshot: dict[str, Any] = {}
+_last_status_push = 0.0
 
 
 def _db():
@@ -78,7 +80,7 @@ def _keyboard(prefs: dict[str, bool]) -> dict:
         [{"text": f"GOLD alerts: {'ON' if prefs['gold'] else 'OFF'}", "callback_data": "toggle:gold"},
          {"text": f"BTCUSD alerts: {'ON' if prefs['btc'] else 'OFF'}", "callback_data": "toggle:btc"}],
         [{"text": f"Strategy signals: {'ON' if prefs['signals'] else 'OFF'}", "callback_data": "toggle:signals"}],
-        [{"text": f"Price updates: {'ON' if prefs['prices'] else 'OFF'}", "callback_data": "toggle:prices"}],
+        [{"text": f"5-min status updates: {'ON' if prefs['prices'] else 'OFF'}", "callback_data": "toggle:prices"}],
         [{"text": f"System/feed alerts: {'ON' if prefs['system'] else 'OFF'}", "callback_data": "toggle:system"}],
         [{"text": "Refresh status", "callback_data": "status"}],
     ]
@@ -242,12 +244,28 @@ async def _monitor_loop():
                             "Monitoring only. No order was placed.",
                             "signals",
                         )
-                if _prefs().get("prices"):
-                    for market in markets:
-                        if market.get("status") == "connected":
-                            old = _last_snapshot.get("markets", {}).get(market["symbol"], {})
-                            if market.get("bid") != old.get("bid") or market.get("ask") != old.get("ask"):
-                                _broadcast(f"{market['symbol']} quote update\nBid: {market['bid']} | Ask: {market['ask']}", market["symbol"].lower() if market["symbol"] == "GOLD" else "btc")
+            # Send a complete market/strategy heartbeat immediately, then every five minutes.
+            # This also reports DISCONNECTED and NO_TRADE states; it never places orders.
+            global _last_status_push
+            if _prefs().get("prices") and time.monotonic() - _last_status_push >= 300:
+                lines = [
+                    "XM TRADE BOT • 5-MINUTE MARKET UPDATE",
+                    f"MT5 demo feed: {'CONNECTED' if health.get('mt5_connected') else 'DISCONNECTED'}",
+                ]
+                for market in markets:
+                    lines.append(
+                        f"{market['symbol']}: {market.get('status', 'unknown').upper()} | "
+                        f"Bid {market.get('bid') if market.get('bid') is not None else '—'} | "
+                        f"Ask {market.get('ask') if market.get('ask') is not None else '—'}"
+                    )
+                for signal in signals:
+                    lines.append(
+                        f"{signal['symbol']}: {signal.get('status', 'UNKNOWN')} | "
+                        f"H1 {signal.get('h1_trend')} | M15 {signal.get('m15_confirmation')}"
+                    )
+                lines.append("Order execution: DISABLED")
+                _broadcast("\\n".join(lines), "prices")
+                _last_status_push = time.monotonic()
             _last_snapshot = {
                 "mt5_connected": health.get("mt5_connected"),
                 "signals": {item["symbol"]: item for item in signals},
