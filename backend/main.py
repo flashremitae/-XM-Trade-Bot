@@ -7,6 +7,8 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from backend.telegram_bot import start_telegram_tasks, stop_telegram_tasks
+
 app = FastAPI(
     title="XM Trade Bot API",
     version="0.3.0",
@@ -85,6 +87,16 @@ def ema(values: list[float], period: int) -> float:
     for value in values[period:]:
         result = (value * multiplier) + (result * (1 - multiplier))
     return result
+
+
+@app.on_event("startup")
+async def start_background_services():
+    start_telegram_tasks(app)
+
+
+@app.on_event("shutdown")
+async def stop_background_services():
+    await stop_telegram_tasks(app)
 
 
 @app.get("/health")
