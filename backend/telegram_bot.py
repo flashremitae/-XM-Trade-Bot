@@ -264,7 +264,7 @@ async def _monitor_loop():
                         f"H1 {signal.get('h1_trend')} | M15 {signal.get('m15_confirmation')}"
                     )
                 lines.append("Order execution: DISABLED")
-                _broadcast("\\n".join(lines), "prices")
+                _broadcast("\n".join(lines), "prices")
                 _last_status_push = time.monotonic()
             _last_snapshot = {
                 "mt5_connected": health.get("mt5_connected"),
