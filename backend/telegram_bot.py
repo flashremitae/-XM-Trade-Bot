@@ -117,6 +117,16 @@ def _send_message(chat_id: str, text: str):
     _api("sendMessage", {"chat_id": chat_id, "text": text, "disable_web_page_preview": True})
 
 
+def _signal_badge(signal: dict) -> str:
+    status = str(signal.get("status", "NO_TRADE")).upper()
+    direction = str(signal.get("direction", "")).upper()
+    if direction == "BUY" or status == "BUY":
+        return "🟢 ↗️ BUY"
+    if direction == "SELL" or status == "SELL":
+        return "🔴 ↙️ SELL"
+    return "🟡 ⏸ WAIT • NO TRADE"
+
+
 def _broadcast(text: str, category: str):
     prefs = _prefs()
     if category in ("gold", "btc", "signals", "prices", "system") and not prefs.get(category, False):
@@ -148,8 +158,9 @@ def _status_text() -> str:
     for market in markets:
         lines.append(f"{market['symbol']}: {market['status'].upper()} | Bid {market.get('bid') or '—'} | Ask {market.get('ask') or '—'}")
     for signal in signals:
-        lines.append(f"{signal['symbol']}: {signal['status']} | H1 {signal.get('h1_trend')} | M15 {signal.get('m15_confirmation')}")
-    lines.append("Order execution: DISABLED")
+        lines.append(f"{_signal_badge(signal)}  {signal['symbol']}")
+        lines.append(f"   H1 trend: {signal.get('h1_trend')}  •  M15: {signal.get('m15_confirmation')}")
+    lines.append("🔒 Order execution: DISABLED")
     return "\n".join(lines)
 
 
@@ -239,9 +250,10 @@ async def _monitor_loop():
                     old = previous.get(signal["symbol"])
                     if signal.get("status") != (old or {}).get("status") and signal.get("status") != "NO_TRADE":
                         _broadcast(
-                            f"{signal['symbol']} potential {signal.get('direction')} setup\n"
-                            f"H1: {signal.get('h1_trend')} | M15: {signal.get('m15_confirmation')}\n"
-                            "Monitoring only. No order was placed.",
+                            f"{_signal_badge(signal)}  {signal['symbol']}\n"
+                            "✨ Potential setup detected\n"
+                            f"H1 trend: {signal.get('h1_trend')}  •  M15 confirmation: {signal.get('m15_confirmation')}\n"
+                            "👀 Monitor only • No order was placed • Demo mode",
                             "signals",
                         )
             # Send a complete market/strategy heartbeat immediately, then every five minutes.
@@ -260,10 +272,10 @@ async def _monitor_loop():
                     )
                 for signal in signals:
                     lines.append(
-                        f"{signal['symbol']}: {signal.get('status', 'UNKNOWN')} | "
-                        f"H1 {signal.get('h1_trend')} | M15 {signal.get('m15_confirmation')}"
+                        f"{_signal_badge(signal)}  {signal['symbol']}\n"
+                        f"   H1 trend: {signal.get('h1_trend')}  •  M15: {signal.get('m15_confirmation')}"
                     )
-                lines.append("Order execution: DISABLED")
+                lines.append("🔒 Order execution: DISABLED")
                 _broadcast("\n".join(lines), "prices")
                 _last_status_push = time.monotonic()
             _last_snapshot = {
