@@ -9,8 +9,8 @@ from pydantic import BaseModel, Field
 
 app = FastAPI(
     title="XM Trade Bot API",
-    version="0.2.0",
-    description="Demo-only API with read-only MT5 market-data ingestion. No order execution.",
+    version="0.3.0",
+    description="Demo-only read-only XM market data and strategy monitoring. No order execution.",
 )
 
 app.add_middleware(
@@ -22,7 +22,9 @@ app.add_middleware(
 )
 
 QUOTE_MAX_AGE_SECONDS = 20
+CANDLE_MAX_AGE_SECONDS = 1800
 latest_quotes: dict[str, dict] = {}
+latest_candles: dict[str, dict[str, list[dict]]] = {}
 
 
 class MarketStatus(BaseModel):
@@ -48,18 +50,56 @@ class QuoteBatch(BaseModel):
     quotes: list[QuoteUpdate] = Field(min_length=1, max_length=2)
 
 
+class Candle(BaseModel):
+    time_utc: datetime
+    open: float = Field(gt=0)
+    high: float = Field(gt=0)
+    low: float = Field(gt=0)
+    close: float = Field(gt=0)
+
+
+class CandleSeries(BaseModel):
+    symbol: Literal["GOLD", "BTCUSD"]
+    timeframe: Literal["M15", "H1"]
+    candles: list[Candle] = Field(min_length=50, max_length=200)
+
+
+class CandleBatch(BaseModel):
+    environment: Literal["demo"]
+    broker_server: str
+    series: list[CandleSeries] = Field(min_length=1, max_length=4)
+
+
+def authorize_bridge(authorization: str | None):
+    expected = os.getenv("MT5_BRIDGE_TOKEN", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="MT5 bridge ingestion is not configured")
+    supplied = authorization.removeprefix("Bearer ").strip() if authorization else ""
+    if not secrets.compare_digest(supplied, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+def ema(values: list[float], period: int) -> float:
+    multiplier = 2 / (period + 1)
+    result = sum(values[:period]) / period
+    for value in values[period:]:
+        result = (value * multiplier) + (result * (1 - multiplier))
+    return result
+
+
 @app.get("/health")
 def health():
+    now = datetime.now(timezone.utc)
     return {
         "status": "ok",
         "service": "xm-trade-bot-api",
         "environment": "demo-only",
         "mt5_connected": any(
-            (datetime.now(timezone.utc) - q["time_utc"]).total_seconds() <= QUOTE_MAX_AGE_SECONDS
+            0 <= (now - q["time_utc"]).total_seconds() <= QUOTE_MAX_AGE_SECONDS
             for q in latest_quotes.values()
         ),
         "order_execution_enabled": False,
-        "time_utc": datetime.now(timezone.utc),
+        "time_utc": now,
     }
 
 
@@ -90,14 +130,58 @@ def markets():
     return results
 
 
+@app.get("/api/signals")
+def signals():
+    now = datetime.now(timezone.utc)
+    output = []
+    for symbol in ("GOLD", "BTCUSD"):
+        frames = latest_candles.get(symbol, {})
+        h1 = frames.get("H1", [])
+        m15 = frames.get("M15", [])
+        item = {
+            "symbol": symbol,
+            "status": "NO_TRADE",
+            "direction": None,
+            "reason": "Waiting for at least 50 fresh H1 and M15 candles from the XM demo bridge.",
+            "h1_trend": "UNKNOWN",
+            "m15_confirmation": "UNKNOWN",
+            "order_execution_enabled": False,
+        }
+        if len(h1) >= 50 and len(m15) >= 50:
+            h1_age = (now - h1[-1]["time_utc"]).total_seconds()
+            m15_age = (now - m15[-1]["time_utc"]).total_seconds()
+            if 0 <= h1_age <= 7200 and 0 <= m15_age <= 1800:
+                h1_closes = [c["close"] for c in h1]
+                m15_closes = [c["close"] for c in m15]
+                h1_fast, h1_slow = ema(h1_closes, 20), ema(h1_closes, 50)
+                m15_fast = ema(m15_closes, 20)
+                previous_m15_fast = ema(m15_closes[:-1], 20)
+                bullish = h1_fast > h1_slow
+                bearish = h1_fast < h1_slow
+                item["h1_trend"] = "BULLISH" if bullish else "BEARISH" if bearish else "FLAT"
+                crossed_up = m15_closes[-2] <= previous_m15_fast and m15_closes[-1] > m15_fast
+                crossed_down = m15_closes[-2] >= previous_m15_fast and m15_closes[-1] < m15_fast
+                if bullish and crossed_up:
+                    item.update(status="POTENTIAL_BUY_SETUP", direction="BUY", reason="H1 EMA20 is above EMA50 and the latest M15 close crossed above EMA20.", m15_confirmation="BULLISH_CROSS")
+                elif bearish and crossed_down:
+                    item.update(status="POTENTIAL_SELL_SETUP", direction="SELL", reason="H1 EMA20 is below EMA50 and the latest M15 close crossed below EMA20.", m15_confirmation="BEARISH_CROSS")
+                else:
+                    item["m15_confirmation"] = "NO_CONFIRMED_CROSS"
+                    item["reason"] = "No matching M15 confirmation in the H1 trend direction."
+            else:
+                item["reason"] = "Candle data is stale; signal calculation is blocked."
+        output.append(item)
+    return {
+        "signals": output,
+        "strategy": "H1 EMA20/EMA50 trend with M15 EMA20 close-cross confirmation",
+        "disclaimer": "Research/demo monitoring only. Not a validated strategy or trade instruction.",
+        "order_execution_enabled": False,
+    }
+
+
 @app.post("/internal/mt5/quotes")
 def receive_quotes(payload: QuoteBatch, authorization: str | None = Header(default=None)):
-    expected = os.getenv("MT5_BRIDGE_TOKEN", "")
-    if not expected:
-        raise HTTPException(status_code=503, detail="MT5 bridge ingestion is not configured")
-    supplied = authorization.removeprefix("Bearer ").strip() if authorization else ""
-    if not secrets.compare_digest(supplied, expected):
-        raise HTTPException(status_code=401, detail="Unauthorized")
+    authorize_bridge(authorization)
     if payload.broker_server != "XMGlobalMU-MT5 2":
         raise HTTPException(status_code=403, detail="Unexpected XM demo server")
     now = datetime.now(timezone.utc)
@@ -107,9 +191,7 @@ def receive_quotes(payload: QuoteBatch, authorization: str | None = Header(defau
         if timestamp.tzinfo is None:
             raise HTTPException(status_code=422, detail="Quote timestamps must include a timezone")
         age = (now - timestamp.astimezone(timezone.utc)).total_seconds()
-        if age < -5 or age > QUOTE_MAX_AGE_SECONDS:
-            continue
-        if quote.ask < quote.bid:
+        if age < -5 or age > QUOTE_MAX_AGE_SECONDS or quote.ask < quote.bid:
             continue
         latest_quotes[quote.symbol] = {
             "bid": quote.bid,
@@ -117,8 +199,37 @@ def receive_quotes(payload: QuoteBatch, authorization: str | None = Header(defau
             "time_utc": timestamp.astimezone(timezone.utc),
         }
         accepted += 1
-    return {
-        "accepted": accepted,
-        "order_execution_enabled": False,
-        "time_utc": now,
-    }
+    return {"accepted": accepted, "order_execution_enabled": False, "time_utc": now}
+
+
+@app.post("/internal/mt5/candles")
+def receive_candles(payload: CandleBatch, authorization: str | None = Header(default=None)):
+    authorize_bridge(authorization)
+    if payload.broker_server != "XMGlobalMU-MT5 2":
+        raise HTTPException(status_code=403, detail="Unexpected XM demo server")
+    now = datetime.now(timezone.utc)
+    accepted = 0
+    for series in payload.series:
+        normalized = []
+        for candle in series.candles:
+            timestamp = candle.time_utc
+            if timestamp.tzinfo is None:
+                raise HTTPException(status_code=422, detail="Candle timestamps must include a timezone")
+            timestamp = timestamp.astimezone(timezone.utc)
+            age = (now - timestamp).total_seconds()
+            if age < -60 or age > CANDLE_MAX_AGE_SECONDS:
+                continue
+            if candle.high < max(candle.open, candle.close, candle.low) or candle.low > min(candle.open, candle.close, candle.high):
+                continue
+            normalized.append({
+                "time_utc": timestamp,
+                "open": candle.open,
+                "high": candle.high,
+                "low": candle.low,
+                "close": candle.close,
+            })
+        normalized.sort(key=lambda c: c["time_utc"])
+        if len(normalized) >= 50:
+            latest_candles.setdefault(series.symbol, {})[series.timeframe] = normalized[-200:]
+            accepted += 1
+    return {"accepted_series": accepted, "order_execution_enabled": False, "time_utc": now}
