@@ -1,0 +1,270 @@
+import asyncio
+import json
+import logging
+import os
+import sqlite3
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from typing import Any
+
+log = logging.getLogger("telegram_bot")
+API_BASE = "https://api.telegram.org/bot"
+DB_PATH = os.getenv("TELEGRAM_STATE_DB", "telegram_state.sqlite3")
+DEFAULTS = {
+    "gold": True,
+    "btc": True,
+    "signals": True,
+    "prices": False,
+    "system": True,
+}
+_last_snapshot: dict[str, Any] = {}
+
+
+def _db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS subscribers (chat_id TEXT PRIMARY KEY, kind TEXT NOT NULL)")
+    conn.commit()
+    return conn
+
+
+def _get_setting(key: str, default: str = "") -> str:
+    with _db() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return row[0] if row else default
+
+
+def _set_setting(key: str, value: str):
+    with _db() as conn:
+        conn.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+        conn.commit()
+
+
+def _prefs() -> dict[str, bool]:
+    saved = json.loads(_get_setting("preferences", "{}"))
+    return {key: bool(saved.get(key, value)) for key, value in DEFAULTS.items()}
+
+
+def _save_prefs(prefs: dict[str, bool]):
+    _set_setting("preferences", json.dumps(prefs))
+
+
+def _owner_id() -> str:
+    return os.getenv("TELEGRAM_OWNER_ID", "").strip()
+
+
+def _token() -> str:
+    return os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+
+
+def _api(method: str, payload: dict | None = None) -> dict:
+    data = urllib.parse.urlencode({
+        key: json.dumps(value) if isinstance(value, (dict, list, bool)) else str(value)
+        for key, value in (payload or {}).items()
+    }).encode()
+    request = urllib.request.Request(API_BASE + _token() + "/" + method, data=data, method="POST")
+    with urllib.request.urlopen(request, timeout=35) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    if not result.get("ok"):
+        raise RuntimeError(f"Telegram API {method} failed")
+    return result["result"]
+
+
+def _keyboard(prefs: dict[str, bool]) -> dict:
+    rows = [
+        [{"text": f"GOLD alerts: {'ON' if prefs['gold'] else 'OFF'}", "callback_data": "toggle:gold"},
+         {"text": f"BTCUSD alerts: {'ON' if prefs['btc'] else 'OFF'}", "callback_data": "toggle:btc"}],
+        [{"text": f"Strategy signals: {'ON' if prefs['signals'] else 'OFF'}", "callback_data": "toggle:signals"}],
+        [{"text": f"Price updates: {'ON' if prefs['prices'] else 'OFF'}", "callback_data": "toggle:prices"}],
+        [{"text": f"System/risk alerts: {'ON' if prefs['system'] else 'OFF'}", "callback_data": "toggle:system"}],
+        [{"text": "Refresh status", "callback_data": "status"}],
+    ]
+    return {"inline_keyboard": rows}
+
+
+def _panel_text() -> str:
+    return (
+        "XM TRADE BOT • DEMO MONITOR\n"
+        "Use the switches below to control notifications.\n"
+        "GOLD/BTCUSD data requires your XM MT5 desktop bridge.\n"
+        "Order execution is permanently disabled in this monitor."
+    )
+
+
+def _send_panel(chat_id: str):
+    _api("sendMessage", {"chat_id": chat_id, "text": _panel_text(), "reply_markup": _keyboard(_prefs())})
+
+
+def _send_message(chat_id: str, text: str):
+    _api("sendMessage", {"chat_id": chat_id, "text": text, "disable_web_page_preview": True})
+
+
+def _broadcast(text: str, category: str):
+    prefs = _prefs()
+    if category in ("gold", "btc", "signals", "prices", "system") and not prefs.get(category, False):
+        return
+    with _db() as conn:
+        chats = conn.execute("SELECT chat_id FROM subscribers").fetchall()
+    channel_id = os.getenv("TELEGRAM_CHANNEL_ID", "").strip() or _get_setting("channel_id")
+    targets = {row[0] for row in chats}
+    if channel_id:
+        targets.add(channel_id)
+    for chat_id in targets:
+        try:
+            _send_message(chat_id, text)
+        except Exception:
+            log.exception("Telegram notification delivery failed")
+
+
+def _status_text() -> str:
+    import requests
+    base = os.getenv("XM_BOT_API_URL", "http://127.0.0.1:8000").rstrip("/")
+    health = requests.get(base + "/health", timeout=8).json()
+    markets = requests.get(base + "/api/markets", timeout=8).json()
+    signals = requests.get(base + "/api/signals", timeout=8).json().get("signals", [])
+    lines = [
+        "XM TRADE BOT STATUS",
+        f"Backend: {health.get('status', 'unknown')}",
+        f"MT5 demo feed: {'CONNECTED' if health.get('mt5_connected') else 'DISCONNECTED'}",
+    ]
+    for market in markets:
+        lines.append(f"{market['symbol']}: {market['status'].upper()} | Bid {market.get('bid') or '—'} | Ask {market.get('ask') or '—'}")
+    for signal in signals:
+        lines.append(f"{signal['symbol']}: {signal['status']} | H1 {signal.get('h1_trend')} | M15 {signal.get('m15_confirmation')}")
+    lines.append("Order execution: DISABLED")
+    return "\n".join(lines)
+
+
+def _handle_update(update: dict):
+    owner = _owner_id()
+    message = update.get("message") or update.get("channel_post")
+    if message:
+        chat = message.get("chat", {})
+        text = (message.get("text") or "").strip()
+        chat_id = str(chat.get("id", ""))
+        if message.get("from", {}).get("id") is not None:
+            sender_id = str(message["from"]["id"])
+            if owner and sender_id == owner and chat.get("type") == "private":
+                with _db() as conn:
+                    conn.execute("INSERT OR IGNORE INTO subscribers(chat_id,kind) VALUES(?,?)", (chat_id, "personal"))
+                    conn.commit()
+                if text.startswith("/start"):
+                    _send_panel(chat_id)
+                elif text.startswith("/panel"):
+                    _send_panel(chat_id)
+        if update.get("channel_post") and text.startswith("/link") and chat.get("type") == "channel":
+            _set_setting("channel_id", chat_id)
+            _send_panel(chat_id)
+            log.info("Private Telegram channel linked")
+    callback = update.get("callback_query")
+    if callback:
+        sender_id = str(callback.get("from", {}).get("id", ""))
+        callback_id = callback.get("id")
+        message = callback.get("message", {})
+        chat_id = str(message.get("chat", {}).get("id", ""))
+        data = callback.get("data", "")
+        if not owner or sender_id != owner:
+            _api("answerCallbackQuery", {"callback_query_id": callback_id, "text": "Not authorised"})
+            return
+        if data.startswith("toggle:"):
+            key = data.split(":", 1)[1]
+            if key in DEFAULTS:
+                prefs = _prefs()
+                prefs[key] = not prefs[key]
+                _save_prefs(prefs)
+                _api("editMessageReplyMarkup", {
+                    "chat_id": chat_id,
+                    "message_id": message.get("message_id"),
+                    "reply_markup": _keyboard(prefs),
+                })
+                _api("answerCallbackQuery", {"callback_query_id": callback_id, "text": f"{key.upper()} {'ON' if prefs[key] else 'OFF'}"})
+        elif data == "status":
+            try:
+                _send_message(chat_id, _status_text())
+            except Exception:
+                _send_message(chat_id, "Status unavailable. Check that the backend is running.")
+            _api("answerCallbackQuery", {"callback_query_id": callback_id, "text": "Status refreshed"})
+
+
+async def _poll_loop():
+    offset = 0
+    while True:
+        try:
+            updates = await asyncio.to_thread(_api, "getUpdates", {
+                "offset": offset, "timeout": 25,
+                "allowed_updates": ["message", "channel_post", "callback_query"],
+            })
+            for update in updates:
+                offset = max(offset, update["update_id"] + 1)
+                try:
+                    await asyncio.to_thread(_handle_update, update)
+                except Exception:
+                    log.exception("Telegram update handling failed")
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Telegram polling failed; retrying")
+            await asyncio.sleep(5)
+
+
+async def _monitor_loop():
+    global _last_snapshot
+    import requests
+    base = os.getenv("XM_BOT_API_URL", "http://127.0.0.1:8000").rstrip("/")
+    while True:
+        try:
+            health = await asyncio.to_thread(lambda: requests.get(base + "/health", timeout=8).json())
+            markets = await asyncio.to_thread(lambda: requests.get(base + "/api/markets", timeout=8).json())
+            signals = await asyncio.to_thread(lambda: requests.get(base + "/api/signals", timeout=8).json().get("signals", []))
+            if _last_snapshot:
+                if health.get("mt5_connected") != _last_snapshot.get("mt5_connected"):
+                    state = "connected" if health.get("mt5_connected") else "disconnected"
+                    _broadcast(f"XM MT5 demo feed {state.upper()}.", "system")
+                previous = _last_snapshot.get("signals", {})
+                for signal in signals:
+                    old = previous.get(signal["symbol"])
+                    if signal.get("status") != (old or {}).get("status") and signal.get("status") != "NO_TRADE":
+                        _broadcast(
+                            f"{signal['symbol']} potential {signal.get('direction')} setup\n"
+                            f"H1: {signal.get('h1_trend')} | M15: {signal.get('m15_confirmation')}\n"
+                            "Monitoring only. No order was placed.",
+                            "signals",
+                        )
+                if _prefs().get("prices"):
+                    for market in markets:
+                        if market.get("status") == "connected":
+                            old = _last_snapshot.get("markets", {}).get(market["symbol"], {})
+                            if market.get("bid") != old.get("bid") or market.get("ask") != old.get("ask"):
+                                _broadcast(f"{market['symbol']} quote update\nBid: {market['bid']} | Ask: {market['ask']}", market["symbol"].lower() if market["symbol"] == "GOLD" else "btc")
+            _last_snapshot = {
+                "mt5_connected": health.get("mt5_connected"),
+                "signals": {item["symbol"]: item for item in signals},
+                "markets": {item["symbol"]: item for item in markets},
+            }
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Telegram market monitor failed")
+        await asyncio.sleep(15)
+
+
+def start_telegram_tasks(app):
+    if not _token():
+        log.warning("TELEGRAM_BOT_TOKEN is not configured; Telegram bot is disabled")
+        return
+    if not _owner_id():
+        log.warning("TELEGRAM_OWNER_ID is missing; Telegram bot is disabled until owner is configured")
+        return
+    app.state.telegram_tasks = [
+        asyncio.create_task(_poll_loop(), name="telegram-poll"),
+        asyncio.create_task(_monitor_loop(), name="telegram-monitor"),
+    ]
+
+
+async def stop_telegram_tasks(app):
+    tasks = getattr(app.state, "telegram_tasks", [])
+    for task in tasks:
+        task.cancel()
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
