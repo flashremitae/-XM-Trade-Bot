@@ -1,0 +1,6 @@
+import Link from "next/link";
+import AuthForm from "../auth-form";
+
+export default function RegisterPage() {
+  return <main className="authPage"><div className="authCard"><Link className="authBrand" href="/">XM <span>TRADING SIGNALS</span></Link><div className="eyebrow">CREATE YOUR ACCOUNT</div><h1>Start your workspace.</h1><p>Create an account to access charts and analysis. No subscription is required in this launch stage.</p><AuthForm mode="register" /><Link className="backHome" href="/">← Back to website</Link></div></main>;
+}
