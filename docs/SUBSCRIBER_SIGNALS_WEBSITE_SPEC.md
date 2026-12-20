@@ -177,3 +177,13 @@ Do not claim a payment was received merely because a user submitted a reference 
 - Feed outage or stale data produces an explicit unavailable state and no new signal.
 - No broker order placement, modification, or closing code is added or called.
 - Tests cover authentication, subscription expiry, admin-only approval, feed staleness, signal calculations, Telegram access controls, and duplicate notifications.
+
+
+## Fibonacci retracement and risk-plan implementation
+- BUY measures a bullish impulse from swing low to swing high; SELL measures a bearish impulse from swing high to swing low.
+- Retracements: 23.6%, 38.2%, 50%, 61.8%, 78.6%; default pullback entry zone is 50%-61.8%.
+- Candidate extension targets: 127.2%, 161.8%, 200%. Stop is beyond the swing invalidation point with a 0.5 ATR(14) buffer.
+- Valid plans report entry, SL, TP1-TP3 and separate reward/risk. No plan is published unless price is in the entry zone and all target rewards are directionally positive.
+- Fibonacci is a confirmation filter, not a standalone signal. Missing history or invalid geometry returns WAIT.
+- Strategy, candle and signal tables are RLS-protected. Until subscription entitlements are implemented, candle and signal rows are administrator-readable only.
+- Informational analysis only; order execution remains disabled.
