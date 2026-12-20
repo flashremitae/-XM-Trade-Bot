@@ -179,6 +179,7 @@ def signals():
                     item["fibonacci"] = fib_plan
                     if fib_plan.get("valid"):
                         item.update(status="CONFIRMED_BUY_SETUP" if direction == "BUY" else "CONFIRMED_SELL_SETUP", direction=direction,
+                            mode="SCALPING", strategy_type="SCALPING", timeframe="M15",
                             reason="H1 EMA trend, M15 EMA cross, RSI14 and Fibonacci 50%-61.8% pullback confirmation.",
                             m15_confirmation="BULLISH_CROSS" if direction == "BUY" else "BEARISH_CROSS",
                             entry=fib_plan["entry"], stop_loss=fib_plan["stop_loss"], take_profits=fib_plan["take_profits"],
