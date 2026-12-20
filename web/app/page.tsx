@@ -18,7 +18,7 @@ export default function Home() {
           <span>TRADING <b>SIGNALS</b><small>MARKET INTELLIGENCE</small></span>
         </a>
         <nav className="siteNav" aria-label="Main navigation">
-          <a href="#markets">Markets</a><a href="#analysis">Analysis</a><a href="#how">How it works</a><a href="#membership">Membership</a>
+          <a href="#markets">Markets</a><a href="#analysis">Analysis</a><a href="#how">How it works</a><a href="#membership">Account access</a>
         </nav>
         <a className="headerCta" href="/login">Sign in <span>↗</span></a>
       </header>
@@ -76,11 +76,11 @@ export default function Home() {
       </section>
 
       <section className="membershipSection" id="membership">
-        <div className="membershipCopy"><div className="eyebrow">ACCOUNT ACCESS</div><h2>Open your<br/><em>analysis workspace.</em></h2><p>Create an account to access the chart workspace. No subscription or payment is required during this launch stage.</p><a className="primaryButton" href="#subscriber-access">Membership information <span>→</span></a></div>
+        <div className="membershipCopy"><div className="eyebrow">ACCOUNT ACCESS</div><h2>Open your<br/><em>analysis workspace.</em></h2><p>Create an account to access the chart workspace. No subscription or payment is required during this launch stage.</p><a className="primaryButton" href="/register">Create account <span>→</span></a></div>
         <div className="membershipFeatures"><div><span>01</span><b>Full subscriber dashboard</b><small>Charts, watchlists and instrument workspaces.</small></div><div><span>02</span><b>Scalping + holding analysis</b><small>Separate indicator presets and signal views.</small></div><div><span>03</span><b>Structured trade plans</b><small>Entry, invalidation, stop and target levels.</small></div><div><span>04</span><b>Telegram alerts</b><small>Opt-in updates for verified subscribers.</small></div></div>
       </section>
 
-      <section className="accessSection" id="subscriber-access"><div><div className="eyebrow">SUBSCRIBER ACCESS</div><h2>Your workspace starts<br/>with a secure account.</h2><p>Register or sign in to access all ten TradingView chart workspaces. Subscription checks and payment collection are not enabled in this launch stage.</p></div><div className="accessStatus"><span className="statusBadge"><i className="amberDot"/> SETUP IN PROGRESS</span><b>Account access · No subscription</b><small>Charts are available to registered accounts. Live XM signals will appear after the verified MT5 feed is connected.</small></div></section>
+      <section className="accessSection" id="subscriber-access"><div><div className="eyebrow">ACCOUNT ACCESS</div><h2>Your workspace starts<br/>with a secure account.</h2><p>Register or sign in to access all ten TradingView chart workspaces. Subscription checks and payment collection are not enabled in this launch stage.</p></div><div className="accessStatus"><span className="statusBadge"><i className="amberDot"/> SETUP IN PROGRESS</span><b>Account access · No subscription</b><small>Charts are available to registered accounts. Live XM signals will appear after the verified MT5 feed is connected.</small></div></section>
 
       <footer className="siteFooter"><a className="wordmark" href="#home"><span className="wordmarkIcon">XM<span>•</span></span><span>TRADING <b>SIGNALS</b><small>MARKET INTELLIGENCE</small></span></a><p>Market analysis only. Trading involves substantial risk. No signal or indicator guarantees results. This platform does not place, modify or close broker orders.</p><span>© {new Date().getFullYear()} XM Trading Signals</span></footer>
     </main>
