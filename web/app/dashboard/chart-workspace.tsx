@@ -23,18 +23,8 @@ const timeframes = [
   { label: "8H", interval: "480" }, { label: "24H", interval: "1D" },
 ];
 
-const scalpStudies = [
-  "MAExp@tv-basicstudies", "RSI@tv-basicstudies", "MACD@tv-basicstudies",
-  "BB@tv-basicstudies", "ATR@tv-basicstudies", "VWAP@tv-basicstudies",
-];
-const holdingStudies = [
-  "MAExp@tv-basicstudies", "RSI@tv-basicstudies", "MACD@tv-basicstudies",
-  "ADX@tv-basicstudies", "ATR@tv-basicstudies", "PivotPointsStandard@tv-basicstudies",
-];
-
 function TradingViewChart({ symbol, interval, style }: { symbol: string; interval: string; style: "scalping" | "holding" }) {
   const container = useRef<HTMLDivElement>(null);
-  const studies = style === "scalping" ? scalpStudies : holdingStudies;
   const config = useMemo(() => ({
     autosize: true,
     symbol,
@@ -44,15 +34,14 @@ function TradingViewChart({ symbol, interval, style }: { symbol: string; interva
     style: "1",
     locale: "en",
     withdateranges: false,
-    hide_side_toolbar: false,
-    hide_top_toolbar: false,
+    hide_side_toolbar: true,
+    hide_top_toolbar: true,
     hide_legend: true,
     allow_symbol_change: false,
     save_image: false,
     calendar: false,
-    studies,
     support_host: "https://www.tradingview.com",
-  }), [symbol, interval, style]);
+  }), [symbol, interval]);
 
   useEffect(() => {
     const host = container.current;
@@ -73,9 +62,6 @@ function TradingViewChart({ symbol, interval, style }: { symbol: string; interva
 
   return <div className="tradingview-widget-container tradingviewFrame" ref={container} />;
 }
-
-const indicatorLabels = ["EMA trend", "RSI momentum", "MACD", "Bollinger Bands", "ATR volatility", "VWAP (scalping)", "Fibonacci retracement tool"];
-const holdingLabels = ["EMA trend", "RSI 14", "MACD", "ADX trend strength", "ATR volatility", "Pivot levels", "Fibonacci retracement tool"];
 
 export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: string; isAdmin: boolean }) {
   const [selected, setSelected] = useState("GOLD");
@@ -100,8 +86,6 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
         </div>
         <TradingViewChart symbol={market.tv} interval={interval} style={style} />
         <div className="chartDisclosure">TradingView supplies this embedded chart and its displayed market data. It is not the XM MT5 feed; symbols, prices, trading sessions and spreads may differ from XM. Confirm the broker quote before acting.</div>
-        <div className="indicatorPanel"><div><div className="eyebrow">INDICATOR DOCK · BELOW CHART</div><h2>{style === "scalping" ? "Scalping indicators" : "Holding indicators"}</h2></div><div className="indicatorChips">{(style === "scalping" ? indicatorLabels : holdingLabels).map((label) => <span key={label}>{label}</span>)}</div><small>The existing candlestick studies and presets are unchanged. RSI, MACD and other pane indicators remain in their TradingView indicator panes; this dock is only a legend. Use the chart drawing toolbar and choose Fibonacci Retracement to draw a swing manually.</small></div>
-        <div className="fibNotice"><b>FIBONACCI RETRACEMENT</b><span>Drawing tool available in the chart toolbar. Automatic BUY/SELL Fibonacci levels and trade overlays will appear only when verified XM candle data is connected.</span></div>
         <div className="signalEmpty"><span className="amberDot" /> XM SIGNAL FEED NOT CONNECTED <p>Trade markers, entry, stop-loss and targets will appear after the verified XM MT5 feed and signal engine are connected. No sample prices or fabricated signals are displayed.</p></div>
       </section>
       <div className="workspaceTopline"><span>{userEmail}</span><span>{isAdmin ? "ADMIN ACCESS" : "ACCOUNT ACCESS"}</span></div>
