@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const instruments = [
   { symbol: "GOLD", name: "Gold", tv: "OANDA:XAUUSD" },
@@ -23,29 +23,72 @@ const timeframes = [
   { label: "8H", interval: "480" }, { label: "24H", interval: "1D" },
 ];
 
-// Indicator parameters are deliberately fixed in application code. Users can select a timeframe, not edit these settings.
-const indicatorLabels = ["EMA 9 / 21 / 50", "RSI 7 / 14", "MACD 12 / 26 / 9", "Bollinger Bands", "ATR volatility filter", "VWAP (where supported)"];
-const holdingLabels = ["EMA 20 / 50 / 100 / 200", "RSI 14", "MACD 12 / 26 / 9", "ADX trend strength", "ATR volatility filter", "Fibonacci + support/resistance"];
+const scalpStudies = [
+  "MAExp@tv-basicstudies", "RSI@tv-basicstudies", "MACD@tv-basicstudies",
+  "BB@tv-basicstudies", "ATR@tv-basicstudies", "VWAP@tv-basicstudies",
+];
+const holdingStudies = [
+  "MAExp@tv-basicstudies", "RSI@tv-basicstudies", "MACD@tv-basicstudies",
+  "ADX@tv-basicstudies", "ATR@tv-basicstudies", "PivotPointsStandard@tv-basicstudies",
+];
+
+function TradingViewChart({ symbol, interval, style }: { symbol: string; interval: string; style: "scalping" | "holding" }) {
+  const container = useRef<HTMLDivElement>(null);
+  const studies = style === "scalping" ? scalpStudies : holdingStudies;
+  const config = useMemo(() => ({
+    autosize: true,
+    symbol,
+    interval,
+    timezone: "Etc/UTC",
+    theme: "dark",
+    style: "1",
+    locale: "en",
+    withdateranges: false,
+    hide_side_toolbar: true,
+    hide_top_toolbar: true,
+    hide_legend: true,
+    allow_symbol_change: false,
+    save_image: false,
+    calendar: false,
+    studies,
+    support_host: "https://www.tradingview.com",
+  }), [symbol, interval, style]);
+
+  useEffect(() => {
+    const host = container.current;
+    if (!host) return;
+    host.replaceChildren();
+    const widget = document.createElement("div");
+    widget.className = "tradingview-widget-container__widget";
+    widget.style.height = "100%";
+    widget.style.width = "100%";
+    const script = document.createElement("script");
+    script.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
+    script.type = "text/javascript";
+    script.async = true;
+    script.text = JSON.stringify(config);
+    host.append(widget, script);
+    return () => host.replaceChildren();
+  }, [config]);
+
+  return <div className="tradingviewFrame" ref={container} />;
+}
+
+const indicatorLabels = ["EMA trend", "RSI momentum", "MACD", "Bollinger Bands", "ATR volatility", "VWAP (scalping)"];
+const holdingLabels = ["EMA trend", "RSI 14", "MACD", "ADX trend strength", "ATR volatility", "Pivot levels"];
 
 export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: string; isAdmin: boolean }) {
   const [selected, setSelected] = useState("GOLD");
   const [interval, setInterval] = useState("5");
   const [style, setStyle] = useState<"scalping" | "holding">("scalping");
   const market = instruments.find((item) => item.symbol === selected) ?? instruments[0];
-  const studies = useMemo(() => style === "scalping"
-    ? ["MASimple@tv-basicstudies", "RSI@tv-basicstudies", "MACD@tv-basicstudies", "BB@tv-basicstudies", "ATR@tv-basicstudies"]
-    : ["MASimple@tv-basicstudies", "RSI@tv-basicstudies", "MACD@tv-basicstudies", "ADX@tv-basicstudies"], [style]);
-  const chartUrl = "https://www.tradingview.com/widgetembed/?symbol=" + encodeURIComponent(market.tv) +
-    "&interval=" + encodeURIComponent(interval) +
-    "&hidesidetoolbar=0&symboledit=0&saveimage=0&toolbarbg=%230b1726&theme=dark&style=1&locale=en" +
-    "&studies=" + encodeURIComponent(studies.join(","));
 
   return (
     <div className="workspace">
       <aside className="workspaceSidebar">
         <div className="sidebarCaption">INSTRUMENT WATCHLIST</div>
         {instruments.map((item) => <button key={item.symbol} className={selected === item.symbol ? "marketChoice active" : "marketChoice"} onClick={() => setSelected(item.symbol)}><span><b>{item.symbol}</b><small>{item.name}</small></span><i>↗</i></button>)}
-        <div className="sidebarNote">TradingView market symbols are indicative references and may differ from XM broker pricing.</div>
+        <div className="sidebarNote">TradingView symbols are reference markets and may not match XM's exact CFD contract, spread or quote.</div>
       </aside>
       <section className="chartMain">
         <div className="chartHeader">
@@ -55,10 +98,10 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
         <div className="timeframeBar" aria-label="Chart timeframe">
           {timeframes.map((frame) => <button key={frame.interval} className={interval === frame.interval ? "chosen" : ""} onClick={() => setInterval(frame.interval)}>{frame.label}</button>)}
         </div>
-        <div className="tradingviewFrame"><iframe title={market.symbol + " TradingView chart"} src={chartUrl} loading="lazy" allowFullScreen /></div>
-        <div className="chartDisclosure">Chart is provided by TradingView using its displayed data source, not the XM MT5 feed. Prices, sessions and symbol availability can differ from XM. Confirm the broker quote before acting.</div>
-        <div className="indicatorPanel"><div><div className="eyebrow">FIXED ADMIN-APPROVED INDICATORS</div><h2>{style === "scalping" ? "Scalping preset" : "Holding preset"}</h2></div><div className="indicatorChips">{(style === "scalping" ? indicatorLabels : holdingLabels).map((label) => <span key={label}>{label}</span>)}</div><small>Indicator parameters are centrally controlled. User accounts can change the chart timeframe but cannot edit indicator settings.</small></div>
-        <div className="signalEmpty"><span className="amberDot" /> SIGNAL FEED NOT CONNECTED <p>No live XM trade setups are displayed until the verified MT5 market feed and signal engine are connected. No sample prices or fabricated signals are shown.</p></div>
+        <TradingViewChart symbol={market.tv} interval={interval} style={style} />
+        <div className="chartDisclosure">TradingView supplies this embedded chart and its displayed market data. It is not the XM MT5 feed; symbols, prices, trading sessions and spreads may differ from XM. Confirm the broker quote before acting.</div>
+        <div className="indicatorPanel"><div><div className="eyebrow">ADMIN-CONTROLLED INDICATOR SET</div><h2>{style === "scalping" ? "Scalping preset" : "Holding preset"}</h2></div><div className="indicatorChips">{(style === "scalping" ? indicatorLabels : holdingLabels).map((label) => <span key={label}>{label}</span>)}</div><small>Indicator controls and chart toolbars are hidden in this view. Users can change timeframe and market selection, but cannot edit the platform's indicator preset.</small></div>
+        <div className="signalEmpty"><span className="amberDot" /> XM SIGNAL FEED NOT CONNECTED <p>Trade markers, entry, stop-loss and targets will appear after the verified XM MT5 feed and signal engine are connected. No sample prices or fabricated signals are displayed.</p></div>
       </section>
       <div className="workspaceTopline"><span>{userEmail}</span><span>{isAdmin ? "ADMIN ACCESS" : "ACCOUNT ACCESS"}</span></div>
     </div>
