@@ -149,59 +149,60 @@ def signals():
     output = []
     for symbol in SYMBOLS:
         frames = latest_candles.get(symbol, {})
-        h1, m15 = frames.get("H1", []), frames.get("M15", [])
-        item = {
-            "symbol": symbol, "status": "NO_TRADE", "direction": None,
-            "reason": "Waiting for sufficient fresh H1 and M15 candles.",
-            "h1_trend": "UNKNOWN", "m15_confirmation": "UNKNOWN",
-            "rsi14": None, "order_execution_enabled": False,
-        }
-        if len(h1) >= 205 and len(m15) >= 60:
-            h1_age = (now - h1[-1]["time_utc"]).total_seconds()
-            m15_age = (now - m15[-1]["time_utc"]).total_seconds()
-            if 0 <= h1_age <= 7200 and 0 <= m15_age <= 1800:
-                hc = [c["close"] for c in h1]
-                mc = [c["close"] for c in m15]
-                h1_fast, h1_slow = ema(hc, 50), ema(hc, 200)
-                m15_fast = ema(mc, 50)
-                prev_fast = ema(mc[:-1], 50)
-                changes = [mc[i] - mc[i-1] for i in range(1, len(mc))]
-                gains = [max(x, 0.0) for x in changes[-14:]]
-                losses = [max(-x, 0.0) for x in changes[-14:]]
-                avg_gain, avg_loss = sum(gains)/14, sum(losses)/14
-                rsi = 100.0 if avg_loss == 0 and avg_gain > 0 else 50.0 if avg_loss == 0 else 100 - (100 / (1 + avg_gain/avg_loss))
-                item["rsi14"] = round(rsi, 2)
-                bullish, bearish = h1_fast > h1_slow, h1_fast < h1_slow
-                item["h1_trend"] = "BULLISH" if bullish else "BEARISH" if bearish else "FLAT"
-                cross_up = mc[-2] <= prev_fast and mc[-1] > m15_fast
-                cross_down = mc[-2] >= prev_fast and mc[-1] < m15_fast
-                direction = "BUY" if bullish and cross_up and 50 <= rsi <= 70 else "SELL" if bearish and cross_down and 30 <= rsi <= 50 else None
-                if direction:
-                    fib_plan = fibonacci_trade_plan(m15, direction)
-                    item["fibonacci"] = fib_plan
-                    if fib_plan.get("valid"):
-                        item.update(status="CONFIRMED_BUY_SETUP" if direction == "BUY" else "CONFIRMED_SELL_SETUP", direction=direction,
-                            mode="SCALPING", strategy_type="SCALPING", timeframe="M15",
-                            reason="H1 EMA trend, M15 EMA cross, RSI14 and Fibonacci 50%-61.8% pullback confirmation.",
-                            m15_confirmation="BULLISH_CROSS" if direction == "BUY" else "BEARISH_CROSS",
-                            entry=fib_plan["entry"], stop_loss=fib_plan["stop_loss"], take_profits=fib_plan["take_profits"],
-                            risk_reward=fib_plan["risk_reward"], fibonacci=fib_plan)
-                    else:
-                        item.update(status="WAIT", direction=None,
-                            reason="EMA/RSI direction found, but Fibonacci confirmation is missing: " + fib_plan.get("reason","unavailable"),
-                            m15_confirmation="WAIT_FOR_FIBONACCI")
+        for timeframe, max_age in TIMEFRAME_MAX_AGE.items():
+            candles = frames.get(timeframe, [])
+            item = {
+                "symbol": symbol, "timeframe": timeframe, "status": "NO_TRADE",
+                "direction": None, "reason": "Waiting for sufficient fresh XM MT5 candles.",
+                "trend": "UNKNOWN", "entry": None, "stop_loss": None,
+                "take_profits": [], "risk_reward": [], "order_execution_enabled": False,
+            }
+            if len(candles) < 60:
+                item["reason"] = "At least 60 completed candles are required for this timeframe."
+                output.append(item)
+                continue
+            age = (now - candles[-1]["time_utc"]).total_seconds()
+            if age < 0 or age > max_age:
+                item["status"] = "DATA_UNAVAILABLE"
+                item["reason"] = "XM MT5 candles are stale for this timeframe."
+                output.append(item)
+                continue
+            closes = [c["close"] for c in candles]
+            fast, slow = ema(closes, 20), ema(closes, 50)
+            previous_fast = ema(closes[:-1], 20)
+            trend = "BULLISH" if fast > slow else "BEARISH" if fast < slow else "NEUTRAL"
+            item["trend"] = trend
+            changes = [closes[i] - closes[i-1] for i in range(1, len(closes))]
+            gains = [max(x, 0.0) for x in changes[-14:]]
+            losses = [max(-x, 0.0) for x in changes[-14:]]
+            avg_gain, avg_loss = sum(gains)/14, sum(losses)/14
+            rsi = 100.0 if avg_loss == 0 and avg_gain > 0 else 50.0 if avg_loss == 0 else 100 - (100 / (1 + avg_gain/avg_loss))
+            item["rsi14"] = round(rsi, 2)
+            cross_up = closes[-2] <= previous_fast and closes[-1] > fast
+            cross_down = closes[-2] >= previous_fast and closes[-1] < fast
+            direction = "BUY" if trend == "BULLISH" and cross_up and 50 <= rsi <= 70 else "SELL" if trend == "BEARISH" and cross_down and 30 <= rsi <= 50 else None
+            if direction:
+                fib = fibonacci_trade_plan(candles, direction)
+                item["fibonacci"] = fib
+                if fib.get("valid"):
+                    item.update(
+                        status="CONFIRMED_BUY_SETUP" if direction == "BUY" else "CONFIRMED_SELL_SETUP",
+                        direction=direction, entry=fib["entry"], stop_loss=fib["stop_loss"],
+                        take_profits=fib["take_profits"], risk_reward=fib["risk_reward"],
+                        reason="Timeframe EMA20/EMA50 trend, EMA20 pullback cross, RSI14 and Fibonacci confirmation.",
+                    )
                 else:
-                    item["m15_confirmation"] = "NO_CONFIRMED_SETUP"
-                    item["reason"] = "No complete EMA/RSI directional confirmation."
+                    item.update(status="WAIT", reason="Directional confirmation found, but Fibonacci entry validation is not satisfied.")
             else:
-                item["reason"] = "Candle data is stale; signal calculation is blocked."
-        output.append(item)
+                item["reason"] = "No complete trend, pullback and RSI confirmation on this timeframe."
+            output.append(item)
     return {
         "signals": output,
-        "strategy": "H1 EMA50/EMA200 trend + M15 EMA50 close-cross + RSI14 + Fibonacci pullback confirmation",
+        "strategy": "Independent EMA20/EMA50 trend + EMA20 pullback cross + RSI14 + Fibonacci confirmation on each timeframe",
         "disclaimer": "Experimental demo monitoring only; informational plans are not validated trade instructions. No order is placed.",
         "order_execution_enabled": False,
     }
+
 
 @app.get("/api/chart/{symbol}")
 def chart_data(symbol: str, timeframe: str = "M15"):
