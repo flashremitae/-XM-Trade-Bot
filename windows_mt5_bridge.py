@@ -62,9 +62,12 @@ def main():
                         "time_utc": utc_from_epoch(tick.time),
                     })
                 for label, timeframe in TIMEFRAMES.items():
-                    rates = mt5.copy_rates_from_pos(symbol, timeframe, 0, 260 if label == "H1" else 100)
-                    if rates is None or len(rates) < 50:
+                    rates = mt5.copy_rates_from_pos(symbol, timeframe, 0, 260 if label == "H1" else 120)
+                    # MT5 position 0 is the still-forming candle. Exclude it so
+                    # strategy signals are evaluated only on completed bars.
+                    if rates is None or len(rates) < 61:
                         continue
+                    rates = rates[:-1][-100:]
                     candles = [{
                         "time_utc": utc_from_epoch(row["time"]),
                         "open": float(row["open"]),
@@ -81,7 +84,7 @@ def main():
                 )
                 response.raise_for_status()
             if series:
-                # Endpoint accepts up to 20 series. Ten instruments x two timeframes.
+                # Endpoint accepts up to 100 series: ten instruments x ten timeframes.
                 response = session.post(
                     API_URL + "/internal/mt5/candles",
                     json={"environment": "demo", "broker_server": SERVER, "series": series},
