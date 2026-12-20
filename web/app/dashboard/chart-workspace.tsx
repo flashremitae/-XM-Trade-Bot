@@ -23,7 +23,7 @@ const timeframes = [
   { label: "8H", interval: "480" }, { label: "24H", interval: "1D" },
 ];
 
-function TradingViewChart({ symbol, interval, style }: { symbol: string; interval: string; style: "scalping" | "holding" }) {
+function TradingViewChart({ symbol, interval }: { symbol: string; interval: string }) {
   const container = useRef<HTMLDivElement>(null);
   const config = useMemo(() => ({
     autosize: true,
@@ -84,7 +84,7 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
         <div className="timeframeBar" aria-label="Chart timeframe">
           {timeframes.map((frame) => <button key={frame.interval} className={interval === frame.interval ? "chosen" : ""} onClick={() => setInterval(frame.interval)}>{frame.label}</button>)}
         </div>
-        <TradingViewChart symbol={market.tv} interval={interval} style={style} />
+        <TradingViewChart symbol={market.tv} interval={interval} />
         <div className="chartDisclosure">TradingView supplies this embedded chart and its displayed market data. It is not the XM MT5 feed; symbols, prices, trading sessions and spreads may differ from XM. Confirm the broker quote before acting.</div>
         <div className="signalEmpty"><span className="amberDot" /> XM SIGNAL FEED NOT CONNECTED <p>Trade markers, entry, stop-loss and targets will appear after the verified XM MT5 feed and signal engine are connected. No sample prices or fabricated signals are displayed.</p></div>
       </section>
