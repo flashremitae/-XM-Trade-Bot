@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from backend.telegram_bot import start_telegram_tasks, stop_telegram_tasks
+from backend.strategy import fibonacci_trade_plan
 
 app = FastAPI(
     title="XM Trade Bot API",
@@ -172,20 +173,30 @@ def signals():
                 item["h1_trend"] = "BULLISH" if bullish else "BEARISH" if bearish else "FLAT"
                 cross_up = mc[-2] <= prev_fast and mc[-1] > m15_fast
                 cross_down = mc[-2] >= prev_fast and mc[-1] < m15_fast
-                if bullish and cross_up and 50 <= rsi <= 70:
-                    item.update(status="POTENTIAL_BUY_SETUP", direction="BUY", reason="H1 EMA50 above EMA200; M15 close crossed above EMA50; RSI14 confirms bullish momentum.", m15_confirmation="BULLISH_CROSS")
-                elif bearish and cross_down and 30 <= rsi <= 50:
-                    item.update(status="POTENTIAL_SELL_SETUP", direction="SELL", reason="H1 EMA50 below EMA200; M15 close crossed below EMA50; RSI14 confirms bearish momentum.", m15_confirmation="BEARISH_CROSS")
+                direction = "BUY" if bullish and cross_up and 50 <= rsi <= 70 else "SELL" if bearish and cross_down and 30 <= rsi <= 50 else None
+                if direction:
+                    fib_plan = fibonacci_trade_plan(m15, direction)
+                    item["fibonacci"] = fib_plan
+                    if fib_plan.get("valid"):
+                        item.update(status="CONFIRMED_BUY_SETUP" if direction == "BUY" else "CONFIRMED_SELL_SETUP", direction=direction,
+                            reason="H1 EMA trend, M15 EMA cross, RSI14 and Fibonacci 50%-61.8% pullback confirmation.",
+                            m15_confirmation="BULLISH_CROSS" if direction == "BUY" else "BEARISH_CROSS",
+                            entry=fib_plan["entry"], stop_loss=fib_plan["stop_loss"], take_profits=fib_plan["take_profits"],
+                            risk_reward=fib_plan["risk_reward"], fibonacci=fib_plan)
+                    else:
+                        item.update(status="WAIT", direction=None,
+                            reason="EMA/RSI direction found, but Fibonacci confirmation is missing: " + fib_plan.get("reason","unavailable"),
+                            m15_confirmation="WAIT_FOR_FIBONACCI")
                 else:
                     item["m15_confirmation"] = "NO_CONFIRMED_SETUP"
-                    item["reason"] = "No complete EMA/RSI confirmation."
+                    item["reason"] = "No complete EMA/RSI directional confirmation."
             else:
                 item["reason"] = "Candle data is stale; signal calculation is blocked."
         output.append(item)
     return {
         "signals": output,
-        "strategy": "H1 EMA50/EMA200 trend + M15 EMA50 close-cross + RSI14 filter",
-        "disclaimer": "Experimental demo monitoring only; not a validated strategy or trade instruction.",
+        "strategy": "H1 EMA50/EMA200 trend + M15 EMA50 close-cross + RSI14 + Fibonacci pullback confirmation",
+        "disclaimer": "Experimental demo monitoring only; informational plans are not validated trade instructions. No order is placed.",
         "order_execution_enabled": False,
     }
 
