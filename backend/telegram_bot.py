@@ -17,6 +17,8 @@ DEFAULTS = {
     "gold": True,
     "btc": True,
     "signals": True,
+    "scalping": True,
+    "positional": True,
     "prices": False,
     "system": True,
 }
@@ -79,7 +81,9 @@ def _keyboard(prefs: dict[str, bool]) -> dict:
     rows = [
         [{"text": f"GOLD alerts: {'ON' if prefs['gold'] else 'OFF'}", "callback_data": "toggle:gold"},
          {"text": f"BTCUSD alerts: {'ON' if prefs['btc'] else 'OFF'}", "callback_data": "toggle:btc"}],
-        [{"text": f"Strategy signals: {'ON' if prefs['signals'] else 'OFF'}", "callback_data": "toggle:signals"}],
+        [{"text": f"All strategy alerts: {'ON' if prefs['signals'] else 'OFF'}", "callback_data": "toggle:signals"}],
+        [{"text": f"Scalping alerts: {'ON' if prefs['scalping'] else 'OFF'}", "callback_data": "toggle:scalping"},
+         {"text": f"Positional alerts: {'ON' if prefs['positional'] else 'OFF'}", "callback_data": "toggle:positional"}],
         [{"text": f"5-min status updates: {'ON' if prefs['prices'] else 'OFF'}", "callback_data": "toggle:prices"}],
         [{"text": f"System/feed alerts: {'ON' if prefs['system'] else 'OFF'}", "callback_data": "toggle:system"}],
         [{"text": "Refresh status", "callback_data": "status"}],
@@ -129,7 +133,9 @@ def _signal_badge(signal: dict) -> str:
 
 def _broadcast(text: str, category: str):
     prefs = _prefs()
-    if category in ("gold", "btc", "signals", "prices", "system") and not prefs.get(category, False):
+    if category in ("gold", "btc", "signals", "scalping", "positional", "prices", "system") and not prefs.get(category, False):
+        return
+    if category in ("scalping", "positional") and not prefs.get("signals", False):
         return
     with closing(_db()) as conn:
         chats = conn.execute("SELECT chat_id FROM subscribers").fetchall()
@@ -143,6 +149,26 @@ def _broadcast(text: str, category: str):
         except Exception:
             log.exception("Telegram notification delivery failed")
 
+
+def _signal_alert_text(signal: dict) -> str:
+    mode = str(signal.get("mode") or signal.get("strategy_type") or "SCALPING").upper()
+    if mode not in ("SCALPING", "POSITIONAL"): mode = "SCALPING"
+    fib = signal.get("fibonacci") or {}
+    targets = signal.get("take_profits") or []
+    ratios = signal.get("risk_reward") or []
+    lines = [f"XM TRADE SIGNAL • {mode}", f"{_signal_badge(signal)}  {signal.get('symbol', '—')}",
+        f"Timeframe: {signal.get('timeframe') or ('M15 / H1' if mode == 'SCALPING' else 'H4 / D1')}",
+        f"Entry: {signal.get('entry') if signal.get('entry') is not None else '—'}",
+        f"Stop Loss: {signal.get('stop_loss') if signal.get('stop_loss') is not None else '—'}"]
+    for i, target in enumerate(targets[:3]):
+        rr = ratios[i] if i < len(ratios) else "—"
+        lines.append(f"TP{i+1}: {target} | RR 1:{rr}")
+    fib_levels = fib.get("retracements") or {}
+    if fib_levels: lines.append("Fibonacci: " + " | ".join(f"{float(k)*100:g}% {v}" for k,v in fib_levels.items()))
+    lines.extend([f"Confirmation: {signal.get('reason', '—')}", f"Status: {signal.get('status', '—')}", "Informational demo signal only • No broker order placed."])
+    chart = os.getenv("XM_DASHBOARD_URL", "").strip()
+    if chart: lines.append("Chart: " + chart)
+    return "\\n".join(lines)
 
 def _status_text() -> str:
     import requests
@@ -248,14 +274,11 @@ async def _monitor_loop():
                 previous = _last_snapshot.get("signals", {})
                 for signal in signals:
                     old = previous.get(signal["symbol"])
-                    if signal.get("status") != (old or {}).get("status") and signal.get("status") != "NO_TRADE":
-                        _broadcast(
-                            f"{_signal_badge(signal)}  {signal['symbol']}\n"
-                            "✨ Potential setup detected\n"
-                            f"H1 trend: {signal.get('h1_trend')}  •  M15 confirmation: {signal.get('m15_confirmation')}\n"
-                            "👀 Monitor only • No order was placed • Demo mode",
-                            "signals",
-                        )
+                    confirmed = {"CONFIRMED_BUY_SETUP", "CONFIRMED_SELL_SETUP", "CONFIRMED"}
+                    if signal.get("status") in confirmed and signal.get("status") != (old or {}).get("status"):
+                        mode = str(signal.get("mode") or signal.get("strategy_type") or "SCALPING").lower()
+                        category = "positional" if mode == "positional" else "scalping"
+                        _broadcast(_signal_alert_text(signal), category)
             # Send a complete market/strategy heartbeat immediately, then every five minutes.
             # This also reports DISCONNECTED and NO_TRADE states; it never places orders.
             global _last_status_push
