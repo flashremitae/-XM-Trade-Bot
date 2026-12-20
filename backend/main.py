@@ -26,6 +26,8 @@ app.add_middleware(
 
 QUOTE_MAX_AGE_SECONDS = 90
 CANDLE_MAX_AGE_SECONDS = 172800
+TIMEFRAME_MAX_AGE = {"M1": 180, "M3": 360, "M5": 600, "M15": 1800, "M30": 3600, "H1": 7200, "H2": 14400, "H4": 28800, "H8": 57600, "D1": 172800}
+TIMEFRAME_MINUTES = {"M1": 1, "M3": 3, "M5": 5, "M15": 15, "M30": 30, "H1": 60, "H2": 120, "H4": 240, "H8": 480, "D1": 1440}
 SYMBOLS = ["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash", "US500Cash", "NETH25Cash", "OILCash"]
 SYMBOL_NAMES = {"GOLD":"Gold", "SILVER":"Silver", "BTCUSD":"Bitcoin / US Dollar", "ETHUSD":"Ethereum / US Dollar", "GER40Cash":"Germany 40 Cash", "US100Cash":"US 100 Cash", "US30Cash":"Wall Street 30 Cash", "US500Cash":"US 500 Cash", "NETH25Cash":"Netherlands 25 Cash", "OILCash":"WTI Oil Cash"}
 latest_quotes: dict[str, dict] = {}
@@ -65,14 +67,14 @@ class Candle(BaseModel):
 
 class CandleSeries(BaseModel):
     symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash", "US500Cash", "NETH25Cash", "OILCash"]
-    timeframe: Literal["M15", "H1"]
+    timeframe: Literal["M1", "M3", "M5", "M15", "M30", "H1", "H2", "H4", "H8", "D1"]
     candles: list[Candle] = Field(min_length=50, max_length=300)
 
 
 class CandleBatch(BaseModel):
     environment: Literal["demo"]
     broker_server: str
-    series: list[CandleSeries] = Field(min_length=1, max_length=20)
+    series: list[CandleSeries] = Field(min_length=1, max_length=100)
 
 
 def authorize_bridge(authorization: str | None):
@@ -201,6 +203,43 @@ def signals():
         "order_execution_enabled": False,
     }
 
+@app.get("/api/chart/{symbol}")
+def chart_data(symbol: str, timeframe: str = "M15"):
+    if symbol not in SYMBOLS:
+        raise HTTPException(status_code=404, detail="Unknown instrument")
+    if timeframe not in TIMEFRAME_MAX_AGE:
+        raise HTTPException(status_code=422, detail="Unsupported timeframe")
+    now = datetime.now(timezone.utc)
+    candles = latest_candles.get(symbol, {}).get(timeframe, [])
+    quote = latest_quotes.get(symbol)
+    quote_fresh = bool(quote and 0 <= (now - quote["time_utc"]).total_seconds() <= QUOTE_MAX_AGE_SECONDS)
+    candle_fresh = bool(candles and 0 <= (now - candles[-1]["time_utc"]).total_seconds() <= TIMEFRAME_MAX_AGE[timeframe])
+    if not candle_fresh:
+        return {"symbol": symbol, "timeframe": timeframe, "status": "DATA_UNAVAILABLE",
+                "reason": "Verified XM MT5 candles are missing or stale for this timeframe.",
+                "candles": [], "quote": None, "pivots": None, "fibonacci": None,
+                "order_execution_enabled": False}
+    closes = [c["close"] for c in candles]
+    trend = "UNKNOWN"
+    fib = None
+    if len(closes) >= 50:
+        fast, slow = ema(closes, 20), ema(closes, 50)
+        trend = "BULLISH" if fast > slow else "BEARISH" if fast < slow else "NEUTRAL"
+        if trend in ("BULLISH", "BEARISH"):
+            fib = fibonacci_trade_plan(candles, "BUY" if trend == "BULLISH" else "SELL")
+    previous = candles[-2] if len(candles) >= 2 else candles[-1]
+    high, low, close = previous["high"], previous["low"], previous["close"]
+    pp = (high + low + close) / 3
+    pivots = {"PP": pp, "R1": 2*pp-low, "S1": 2*pp-high,
+              "R2": pp+(high-low), "S2": pp-(high-low),
+              "R3": high+2*(pp-low), "S3": low-2*(high-pp)}
+    return {"symbol": symbol, "timeframe": timeframe, "status": "CONNECTED",
+            "trend": trend, "candles": candles,
+            "quote": {"bid": quote["bid"], "ask": quote["ask"], "time_utc": quote["time_utc"]} if quote_fresh else None,
+            "pivots": {k: round(v, 8) for k, v in pivots.items()},
+            "fibonacci": fib, "order_execution_enabled": False}
+
+
 @app.post("/internal/mt5/quotes")
 def receive_quotes(payload: QuoteBatch, authorization: str | None = Header(default=None)):
     authorize_bridge(authorization)
@@ -252,6 +291,6 @@ def receive_candles(payload: CandleBatch, authorization: str | None = Header(def
             })
         normalized.sort(key=lambda c: c["time_utc"])
         if len(normalized) >= 50:
-            latest_candles.setdefault(series.symbol, {})[series.timeframe] = normalized[-200:]
+            latest_candles.setdefault(series.symbol, {})[series.timeframe] = normalized[-300:]
             accepted += 1
     return {"accepted_series": accepted, "order_execution_enabled": False, "time_utc": now}
