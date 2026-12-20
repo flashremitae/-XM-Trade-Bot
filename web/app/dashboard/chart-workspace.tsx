@@ -71,7 +71,7 @@ function TradingViewChart({ symbol, interval, style }: { symbol: string; interva
     return () => host.replaceChildren();
   }, [config]);
 
-  return <div className="tradingviewFrame" ref={container} />;
+  return <div className="tradingview-widget-container tradingviewFrame" ref={container} />;
 }
 
 const indicatorLabels = ["EMA trend", "RSI momentum", "MACD", "Bollinger Bands", "ATR volatility", "VWAP (scalping)"];
