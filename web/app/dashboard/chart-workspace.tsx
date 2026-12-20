@@ -90,7 +90,7 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
       <div className="chartHeader"><div><div className="eyebrow">AUTOMATED TRADE SETUPS</div><h1>{market.symbol} <span>· {market.name}</span></h1></div><div className="xmMarketPrice">{current?<>Bid {current.bid} / Ask {current.ask}</>: "XM PRICE UNAVAILABLE"}</div></div>
       <div className="timeframeBar" aria-label="Chart timeframe">{timeframes.map(frame=><button key={frame.value} className={timeframe===frame.value?"chosen":""} onClick={()=>setTimeframe(frame.value)}>{frame.label}</button>)}</div>
       <div className="xmChartFrame">
-        <div className="xmChartMeta"><span>{data?.status==="CONNECTED"?"XM MT5 LIVE FEED": "XM MT5 DATA UNAVAILABLE"}</span><span>{data?.trend??"TREND UNKNOWN"}</span></div>
+        <div className="xmChartMeta"><span>{data?.status==="CONNECTED"?"XM MT5 LIVE FEED":data?.status==="PARTIAL_DATA"?"XM CANDLES AVAILABLE · LIVE QUOTE UNAVAILABLE":"XM MT5 DATA UNAVAILABLE"}</span><span>{data?.trend??"TREND UNKNOWN"}</span></div>
         <PriceChart data={data} signal={signal}/>
       </div>
       <div className="xmOverlayLegend"><span>— Standard pivot levels</span><span>– – Automatic Fibonacci</span><span>— Entry / SL / TP</span></div>
