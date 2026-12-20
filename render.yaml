@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: xm-trade-bot-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: feature/subscriber-signals-platform
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: MT5_BRIDGE_TOKEN
+        generateValue: true
