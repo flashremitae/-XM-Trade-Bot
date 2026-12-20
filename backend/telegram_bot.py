@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import closing
 import json
+import hashlib
 import logging
 import os
 import sqlite3
@@ -17,6 +18,8 @@ DEFAULTS = {
     "gold": True,
     "btc": True,
     "signals": True,
+    "scalping": True,
+    "positional": False,
     "prices": False,
     "system": True,
 }
@@ -29,6 +32,7 @@ def _db():
     conn.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS subscribers (chat_id TEXT PRIMARY KEY, kind TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS panels (chat_id TEXT PRIMARY KEY, message_id INTEGER NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS sent_signal_events (event_key TEXT PRIMARY KEY, sent_at TEXT NOT NULL)")
     conn.commit()
     return conn
 
@@ -79,7 +83,9 @@ def _keyboard(prefs: dict[str, bool]) -> dict:
     rows = [
         [{"text": f"GOLD alerts: {'ON' if prefs['gold'] else 'OFF'}", "callback_data": "toggle:gold"},
          {"text": f"BTCUSD alerts: {'ON' if prefs['btc'] else 'OFF'}", "callback_data": "toggle:btc"}],
-        [{"text": f"Strategy signals: {'ON' if prefs['signals'] else 'OFF'}", "callback_data": "toggle:signals"}],
+        [{"text": f"All strategy alerts: {'ON' if prefs['signals'] else 'OFF'}", "callback_data": "toggle:signals"}],
+        [{"text": f"Scalping alerts: {'ON' if prefs['scalping'] else 'OFF'}", "callback_data": "toggle:scalping"},
+         {"text": f"Positional alerts: {'ON' if prefs['positional'] else 'OFF'}", "callback_data": "toggle:positional"}],
         [{"text": f"5-min status updates: {'ON' if prefs['prices'] else 'OFF'}", "callback_data": "toggle:prices"}],
         [{"text": f"System/feed alerts: {'ON' if prefs['system'] else 'OFF'}", "callback_data": "toggle:system"}],
         [{"text": "Refresh status", "callback_data": "status"}],
@@ -127,22 +133,50 @@ def _signal_badge(signal: dict) -> str:
     return "🟡 ⏸ WAIT • NO TRADE"
 
 
-def _broadcast(text: str, category: str):
+def _broadcast(text: str, category: str) -> bool:
     prefs = _prefs()
-    if category in ("gold", "btc", "signals", "prices", "system") and not prefs.get(category, False):
-        return
+    if category in ("gold", "btc", "signals", "scalping", "positional", "prices", "system") and not prefs.get(category, False):
+        return False
+    if category in ("scalping", "positional") and not prefs.get("signals", False):
+        return False
     with closing(_db()) as conn:
         chats = conn.execute("SELECT chat_id FROM subscribers").fetchall()
     channel_id = os.getenv("TELEGRAM_CHANNEL_ID", "").strip() or _get_setting("channel_id")
     targets = {row[0] for row in chats}
     if channel_id:
         targets.add(channel_id)
+    if not targets:
+        return False
+    delivered = 0
     for chat_id in targets:
         try:
             _send_message(chat_id, text)
+            delivered += 1
         except Exception:
             log.exception("Telegram notification delivery failed")
+    return delivered == len(targets)
 
+
+def _signal_alert_text(signal: dict) -> str:
+    mode = str(signal.get("mode") or signal.get("strategy_type") or "").upper()
+    if mode not in ("SCALPING", "POSITIONAL"):
+        raise ValueError("Signal must declare an explicit SCALPING or POSITIONAL mode")
+    fib = signal.get("fibonacci") or {}
+    targets = signal.get("take_profits") or []
+    ratios = signal.get("risk_reward") or []
+    lines = [f"XM TRADE SIGNAL • {mode}", f"{_signal_badge(signal)}  {signal.get('symbol', '—')}",
+        f"Timeframe: {signal.get('timeframe') or ('M15 / H1' if mode == 'SCALPING' else 'H4 / D1')}",
+        f"Entry: {signal.get('entry') if signal.get('entry') is not None else '—'}",
+        f"Stop Loss: {signal.get('stop_loss') if signal.get('stop_loss') is not None else '—'}"]
+    for i, target in enumerate(targets[:3]):
+        rr = ratios[i] if i < len(ratios) else "—"
+        lines.append(f"TP{i+1}: {target} | RR 1:{rr}")
+    fib_levels = fib.get("retracements") or {}
+    if fib_levels: lines.append("Fibonacci: " + " | ".join(f"{float(k)*100:g}% {v}" for k,v in fib_levels.items()))
+    lines.extend([f"Confirmation: {signal.get('reason', '—')}", f"Status: {signal.get('status', '—')}", "Informational demo signal only • No broker order placed."])
+    chart = os.getenv("XM_DASHBOARD_URL", "").strip()
+    if chart: lines.append("Chart: " + chart)
+    return "\n".join(lines)
 
 def _status_text() -> str:
     import requests
@@ -248,14 +282,28 @@ async def _monitor_loop():
                 previous = _last_snapshot.get("signals", {})
                 for signal in signals:
                     old = previous.get(signal["symbol"])
-                    if signal.get("status") != (old or {}).get("status") and signal.get("status") != "NO_TRADE":
-                        _broadcast(
-                            f"{_signal_badge(signal)}  {signal['symbol']}\n"
-                            "✨ Potential setup detected\n"
-                            f"H1 trend: {signal.get('h1_trend')}  •  M15 confirmation: {signal.get('m15_confirmation')}\n"
-                            "👀 Monitor only • No order was placed • Demo mode",
-                            "signals",
-                        )
+                    confirmed = {"CONFIRMED_BUY_SETUP", "CONFIRMED_SELL_SETUP", "CONFIRMED"}
+                    mode = str(signal.get("mode") or signal.get("strategy_type") or "").upper()
+                    if signal.get("status") in confirmed and signal.get("status") != (old or {}).get("status") and mode in ("SCALPING", "POSITIONAL"):
+                        category = mode.lower()
+                        fingerprint_data = {
+                            "symbol": signal.get("symbol"), "mode": mode,
+                            "status": signal.get("status"), "direction": signal.get("direction"),
+                            "entry": signal.get("entry"), "stop_loss": signal.get("stop_loss"),
+                            "take_profits": signal.get("take_profits"),
+                        }
+                        event_key = hashlib.sha256(json.dumps(fingerprint_data, sort_keys=True).encode()).hexdigest()
+                        with closing(_db()) as conn:
+                            already_sent = conn.execute("SELECT 1 FROM sent_signal_events WHERE event_key=?", (event_key,)).fetchone()
+                        if not already_sent:
+                            try:
+                                delivered = _broadcast(_signal_alert_text(signal), category)
+                                if delivered:
+                                    with closing(_db()) as conn:
+                                        conn.execute("INSERT OR IGNORE INTO sent_signal_events(event_key, sent_at) VALUES(?, ?)", (event_key, datetime.now(timezone.utc).isoformat()))
+                                        conn.commit()
+                            except Exception:
+                                log.exception("Could not prepare or deliver signal alert")
             # Send a complete market/strategy heartbeat immediately, then every five minutes.
             # This also reports DISCONNECTED and NO_TRADE states; it never places orders.
             global _last_status_push

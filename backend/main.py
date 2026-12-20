@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from backend.telegram_bot import start_telegram_tasks, stop_telegram_tasks
+from backend.strategy import fibonacci_trade_plan
 
 app = FastAPI(
     title="XM Trade Bot API",
@@ -25,6 +26,8 @@ app.add_middleware(
 
 QUOTE_MAX_AGE_SECONDS = 90
 CANDLE_MAX_AGE_SECONDS = 172800
+TIMEFRAME_MAX_AGE = {"M1": 180, "M3": 360, "M5": 600, "M15": 1800, "M30": 3600, "H1": 7200, "H2": 14400, "H4": 28800, "H8": 57600, "D1": 172800}
+TIMEFRAME_MINUTES = {"M1": 1, "M3": 3, "M5": 5, "M15": 15, "M30": 30, "H1": 60, "H2": 120, "H4": 240, "H8": 480, "D1": 1440}
 SYMBOLS = ["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash", "US500Cash", "NETH25Cash", "OILCash"]
 SYMBOL_NAMES = {"GOLD":"Gold", "SILVER":"Silver", "BTCUSD":"Bitcoin / US Dollar", "ETHUSD":"Ethereum / US Dollar", "GER40Cash":"Germany 40 Cash", "US100Cash":"US 100 Cash", "US30Cash":"Wall Street 30 Cash", "US500Cash":"US 500 Cash", "NETH25Cash":"Netherlands 25 Cash", "OILCash":"WTI Oil Cash"}
 latest_quotes: dict[str, dict] = {}
@@ -64,14 +67,14 @@ class Candle(BaseModel):
 
 class CandleSeries(BaseModel):
     symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash", "US500Cash", "NETH25Cash", "OILCash"]
-    timeframe: Literal["M15", "H1"]
+    timeframe: Literal["M1", "M3", "M5", "M15", "M30", "H1", "H2", "H4", "H8", "D1"]
     candles: list[Candle] = Field(min_length=50, max_length=300)
 
 
 class CandleBatch(BaseModel):
     environment: Literal["demo"]
     broker_server: str
-    series: list[CandleSeries] = Field(min_length=1, max_length=20)
+    series: list[CandleSeries] = Field(min_length=1, max_length=100)
 
 
 def authorize_bridge(authorization: str | None):
@@ -146,48 +149,107 @@ def signals():
     output = []
     for symbol in SYMBOLS:
         frames = latest_candles.get(symbol, {})
-        h1, m15 = frames.get("H1", []), frames.get("M15", [])
-        item = {
-            "symbol": symbol, "status": "NO_TRADE", "direction": None,
-            "reason": "Waiting for sufficient fresh H1 and M15 candles.",
-            "h1_trend": "UNKNOWN", "m15_confirmation": "UNKNOWN",
-            "rsi14": None, "order_execution_enabled": False,
-        }
-        if len(h1) >= 205 and len(m15) >= 60:
-            h1_age = (now - h1[-1]["time_utc"]).total_seconds()
-            m15_age = (now - m15[-1]["time_utc"]).total_seconds()
-            if 0 <= h1_age <= 7200 and 0 <= m15_age <= 1800:
-                hc = [c["close"] for c in h1]
-                mc = [c["close"] for c in m15]
-                h1_fast, h1_slow = ema(hc, 50), ema(hc, 200)
-                m15_fast = ema(mc, 50)
-                prev_fast = ema(mc[:-1], 50)
-                changes = [mc[i] - mc[i-1] for i in range(1, len(mc))]
-                gains = [max(x, 0.0) for x in changes[-14:]]
-                losses = [max(-x, 0.0) for x in changes[-14:]]
-                avg_gain, avg_loss = sum(gains)/14, sum(losses)/14
-                rsi = 100.0 if avg_loss == 0 and avg_gain > 0 else 50.0 if avg_loss == 0 else 100 - (100 / (1 + avg_gain/avg_loss))
-                item["rsi14"] = round(rsi, 2)
-                bullish, bearish = h1_fast > h1_slow, h1_fast < h1_slow
-                item["h1_trend"] = "BULLISH" if bullish else "BEARISH" if bearish else "FLAT"
-                cross_up = mc[-2] <= prev_fast and mc[-1] > m15_fast
-                cross_down = mc[-2] >= prev_fast and mc[-1] < m15_fast
-                if bullish and cross_up and 50 <= rsi <= 70:
-                    item.update(status="POTENTIAL_BUY_SETUP", direction="BUY", reason="H1 EMA50 above EMA200; M15 close crossed above EMA50; RSI14 confirms bullish momentum.", m15_confirmation="BULLISH_CROSS")
-                elif bearish and cross_down and 30 <= rsi <= 50:
-                    item.update(status="POTENTIAL_SELL_SETUP", direction="SELL", reason="H1 EMA50 below EMA200; M15 close crossed below EMA50; RSI14 confirms bearish momentum.", m15_confirmation="BEARISH_CROSS")
+        for timeframe, max_age in TIMEFRAME_MAX_AGE.items():
+            candles = frames.get(timeframe, [])
+            item = {
+                "symbol": symbol, "timeframe": timeframe, "status": "NO_TRADE",
+                "direction": None, "reason": "Waiting for sufficient fresh XM MT5 candles.",
+                "trend": "UNKNOWN", "entry": None, "stop_loss": None,
+                "take_profits": [], "risk_reward": [], "order_execution_enabled": False,
+            }
+            if len(candles) < 60:
+                item["reason"] = "At least 60 completed candles are required for this timeframe."
+                output.append(item)
+                continue
+            age = (now - candles[-1]["time_utc"]).total_seconds()
+            if age < 0 or age > max_age:
+                item["status"] = "DATA_UNAVAILABLE"
+                item["reason"] = "XM MT5 candles are stale for this timeframe."
+                output.append(item)
+                continue
+            closes = [c["close"] for c in candles]
+            fast, slow = ema(closes, 20), ema(closes, 50)
+            previous_fast = ema(closes[:-1], 20)
+            trend = "BULLISH" if fast > slow else "BEARISH" if fast < slow else "NEUTRAL"
+            item["trend"] = trend
+            changes = [closes[i] - closes[i-1] for i in range(1, len(closes))]
+            gains = [max(x, 0.0) for x in changes[-14:]]
+            losses = [max(-x, 0.0) for x in changes[-14:]]
+            avg_gain, avg_loss = sum(gains)/14, sum(losses)/14
+            rsi = 100.0 if avg_loss == 0 and avg_gain > 0 else 50.0 if avg_loss == 0 else 100 - (100 / (1 + avg_gain/avg_loss))
+            item["rsi14"] = round(rsi, 2)
+            cross_up = closes[-2] <= previous_fast and closes[-1] > fast
+            cross_down = closes[-2] >= previous_fast and closes[-1] < fast
+            direction = "BUY" if trend == "BULLISH" and cross_up and 50 <= rsi <= 70 else "SELL" if trend == "BEARISH" and cross_down and 30 <= rsi <= 50 else None
+            if direction:
+                fib = fibonacci_trade_plan(candles, direction)
+                item["fibonacci"] = fib
+                if fib.get("valid"):
+                    item.update(
+                        status="CONFIRMED_BUY_SETUP" if direction == "BUY" else "CONFIRMED_SELL_SETUP",
+                        direction=direction, entry=fib["entry"], stop_loss=fib["stop_loss"],
+                        take_profits=fib["take_profits"], risk_reward=fib["risk_reward"],
+                        reason="Timeframe EMA20/EMA50 trend, EMA20 pullback cross, RSI14 and Fibonacci confirmation.",
+                    )
                 else:
-                    item["m15_confirmation"] = "NO_CONFIRMED_SETUP"
-                    item["reason"] = "No complete EMA/RSI confirmation."
+                    item.update(status="WAIT", reason="Directional confirmation found, but Fibonacci entry validation is not satisfied.")
             else:
-                item["reason"] = "Candle data is stale; signal calculation is blocked."
-        output.append(item)
+                item["reason"] = "No complete trend, pullback and RSI confirmation on this timeframe."
+            output.append(item)
     return {
         "signals": output,
-        "strategy": "H1 EMA50/EMA200 trend + M15 EMA50 close-cross + RSI14 filter",
-        "disclaimer": "Experimental demo monitoring only; not a validated strategy or trade instruction.",
+        "strategy": "Independent EMA20/EMA50 trend + EMA20 pullback cross + RSI14 + Fibonacci confirmation on each timeframe",
+        "disclaimer": "Experimental demo monitoring only; informational plans are not validated trade instructions. No order is placed.",
         "order_execution_enabled": False,
     }
+
+
+@app.get("/api/chart/{symbol}")
+def chart_data(symbol: str, timeframe: str = "M15"):
+    if symbol not in SYMBOLS:
+        raise HTTPException(status_code=404, detail="Unknown instrument")
+    if timeframe not in TIMEFRAME_MAX_AGE:
+        raise HTTPException(status_code=422, detail="Unsupported timeframe")
+    now = datetime.now(timezone.utc)
+    candles = latest_candles.get(symbol, {}).get(timeframe, [])
+    quote = latest_quotes.get(symbol)
+    quote_fresh = bool(quote and 0 <= (now - quote["time_utc"]).total_seconds() <= QUOTE_MAX_AGE_SECONDS)
+    candle_fresh = bool(candles and 0 <= (now - candles[-1]["time_utc"]).total_seconds() <= TIMEFRAME_MAX_AGE[timeframe])
+    if not candle_fresh:
+        return {"symbol": symbol, "timeframe": timeframe, "status": "DATA_UNAVAILABLE",
+                "reason": "Verified XM MT5 candles are missing or stale for this timeframe.",
+                "candles": [], "quote": None, "pivots": None, "fibonacci": None,
+                "order_execution_enabled": False}
+    closes = [c["close"] for c in candles]
+    trend = "UNKNOWN"
+    fib = None
+    if len(closes) >= 50:
+        fast, slow = ema(closes, 20), ema(closes, 50)
+        trend = "BULLISH" if fast > slow else "BEARISH" if fast < slow else "NEUTRAL"
+        if trend in ("BULLISH", "BEARISH"):
+            fib = fibonacci_trade_plan(candles, "BUY" if trend == "BULLISH" else "SELL")
+    # Classic floor pivots use the previous completed daily candle,
+    # regardless of the chart timeframe currently selected.
+    daily_candles = latest_candles.get(symbol, {}).get("D1", [])
+    daily_fresh = bool(
+        daily_candles
+        and 0 <= (now - daily_candles[-1]["time_utc"]).total_seconds() <= TIMEFRAME_MAX_AGE["D1"]
+    )
+    pivots = None
+    if daily_fresh:
+        daily = daily_candles[-1]
+        high, low, close = daily["high"], daily["low"], daily["close"]
+        pp = (high + low + close) / 3
+        pivots = {"PP": pp, "R1": 2*pp-low, "S1": 2*pp-high,
+                  "R2": pp+(high-low), "S2": pp-(high-low),
+                  "R3": high+2*(pp-low), "S3": low-2*(high-pp)}
+    return {"symbol": symbol, "timeframe": timeframe, "status": "CONNECTED" if quote_fresh else "PARTIAL_DATA",
+            "trend": trend, "candles": candles,
+            "quote": {"bid": quote["bid"], "ask": quote["ask"], "time_utc": quote["time_utc"]} if quote_fresh else None,
+            "pivots": {k: round(v, 8) for k, v in pivots.items()} if pivots else None,
+            "fibonacci": fib, "source": "XM MT5 demo feed (read-only)",
+            "order_execution_enabled": False}
+
 
 @app.post("/internal/mt5/quotes")
 def receive_quotes(payload: QuoteBatch, authorization: str | None = Header(default=None)):
@@ -240,6 +302,6 @@ def receive_candles(payload: CandleBatch, authorization: str | None = Header(def
             })
         normalized.sort(key=lambda c: c["time_utc"])
         if len(normalized) >= 50:
-            latest_candles.setdefault(series.symbol, {})[series.timeframe] = normalized[-200:]
+            latest_candles.setdefault(series.symbol, {})[series.timeframe] = normalized[-300:]
             accepted += 1
     return {"accepted_series": accepted, "order_execution_enabled": False, "time_utc": now}
