@@ -228,17 +228,27 @@ def chart_data(symbol: str, timeframe: str = "M15"):
         trend = "BULLISH" if fast > slow else "BEARISH" if fast < slow else "NEUTRAL"
         if trend in ("BULLISH", "BEARISH"):
             fib = fibonacci_trade_plan(candles, "BUY" if trend == "BULLISH" else "SELL")
-    previous = candles[-2] if len(candles) >= 2 else candles[-1]
-    high, low, close = previous["high"], previous["low"], previous["close"]
-    pp = (high + low + close) / 3
-    pivots = {"PP": pp, "R1": 2*pp-low, "S1": 2*pp-high,
-              "R2": pp+(high-low), "S2": pp-(high-low),
-              "R3": high+2*(pp-low), "S3": low-2*(high-pp)}
-    return {"symbol": symbol, "timeframe": timeframe, "status": "CONNECTED",
+    # Classic floor pivots use the previous completed daily candle,
+    # regardless of the chart timeframe currently selected.
+    daily_candles = latest_candles.get(symbol, {}).get("D1", [])
+    daily_fresh = bool(
+        daily_candles
+        and 0 <= (now - daily_candles[-1]["time_utc"]).total_seconds() <= TIMEFRAME_MAX_AGE["D1"]
+    )
+    pivots = None
+    if daily_fresh:
+        daily = daily_candles[-1]
+        high, low, close = daily["high"], daily["low"], daily["close"]
+        pp = (high + low + close) / 3
+        pivots = {"PP": pp, "R1": 2*pp-low, "S1": 2*pp-high,
+                  "R2": pp+(high-low), "S2": pp-(high-low),
+                  "R3": high+2*(pp-low), "S3": low-2*(high-pp)}
+    return {"symbol": symbol, "timeframe": timeframe, "status": "CONNECTED" if quote_fresh else "PARTIAL_DATA",
             "trend": trend, "candles": candles,
             "quote": {"bid": quote["bid"], "ask": quote["ask"], "time_utc": quote["time_utc"]} if quote_fresh else None,
-            "pivots": {k: round(v, 8) for k, v in pivots.items()},
-            "fibonacci": fib, "order_execution_enabled": False}
+            "pivots": {k: round(v, 8) for k, v in pivots.items()} if pivots else None,
+            "fibonacci": fib, "source": "XM MT5 demo feed (read-only)",
+            "order_execution_enabled": False}
 
 
 @app.post("/internal/mt5/quotes")
