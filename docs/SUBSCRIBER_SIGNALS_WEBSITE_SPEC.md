@@ -187,3 +187,15 @@ Do not claim a payment was received merely because a user submitted a reference 
 - Fibonacci is a confirmation filter, not a standalone signal. Missing history or invalid geometry returns WAIT.
 - Strategy, candle and signal tables are RLS-protected. Until subscription entitlements are implemented, candle and signal rows are administrator-readable only.
 - Informational analysis only; order execution remains disabled.
+
+
+## Telegram channel alerts
+
+- The Telegram notifier supports separate SCALPING and POSITIONAL alert switches plus a master strategy-alert switch.
+- A signal alert is sent only when a signal first enters a confirmed status; WAIT, NO_TRADE and stale-feed states are not trade alerts.
+- Each alert includes instrument, direction, mode, timeframe, entry, stop loss, TP1-TP3, per-target reward/risk, Fibonacci levels, confirmation reason, status and optional dashboard URL.
+- Bot credentials, owner Telegram numeric ID and channel ID must be stored only as backend environment secrets. Never commit a real token or paste it into source control.
+- Add the bot to the intended Telegram channel as an administrator with permission to post. The owner links the channel by posting /link in that channel while the bot is present; alternatively configure TELEGRAM_CHANNEL_ID in the backend secret store.
+- Existing monitor logic currently generates only the M15/H1 scalping-style setup. The notifier is ready to route an explicitly tagged POSITIONAL signal, but a separate H4/D1 positional strategy and validated candle feed must be implemented before positional alerts can truthfully be enabled.
+- The Telegram process must run continuously with the API worker. In-memory signal snapshots reset on restart, so persistent signal IDs and notification deduplication are required before production use.
+- Channel posting is not yet verified until valid Telegram secrets are configured and the bot is added to the channel.
