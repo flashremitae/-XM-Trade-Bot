@@ -37,7 +37,7 @@ export default async function MembershipPage() {
         <section style={{ margin: "24px 0", padding: 18, border: "1px solid rgba(255,255,255,.14)", borderRadius: 14 }}>
           <b>Account status: {status}</b>
           {subscription?.expires_at ? <p>Previous expiry: {new Date(subscription.expires_at).toLocaleString("en-GB", { timeZone: "UTC" })} UTC</p> : null}
-          {configured ? (
+          {settings && configured ? (
             <>
               <h2 style={{ marginTop: 18 }}>{settings.currency} {Number(settings.monthly_price).toFixed(2)} / month</h2>
               <p style={{ whiteSpace: "pre-wrap" }}>{settings.payment_instructions}</p>
