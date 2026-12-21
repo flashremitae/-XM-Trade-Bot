@@ -23,8 +23,8 @@ def fibonacci_trade_plan(candles:list[dict[str,Any]],direction:str)->dict[str,An
     if atr<=0:return {"valid":False,"reason":"ATR unavailable."}
     if direction=="BUY":
         li=min(range(len(w)),key=lambda i:w[i]["low"])
-        if li>=len(w)-5:return {"valid":False,"reason":"No completed bullish impulse."}
         hi=max(range(li+1,len(w)),key=lambda i:w[i]["high"])
+        if hi>=len(w)-5:return {"valid":False,"reason":"Bullish impulse endpoint is too recent; wait for at least five completed pullback candles."}
         low,high=float(w[li]["low"]),float(w[hi]["high"]); impulse=high-low
         if impulse<3*atr:return {"valid":False,"reason":"Bullish impulse too small relative to ATR."}
         levels={str(x):round(high-impulse*x,8) for x in FIB_RETRACEMENTS}
@@ -33,8 +33,8 @@ def fibonacci_trade_plan(candles:list[dict[str,Any]],direction:str)->dict[str,An
         tps=[low+impulse*x for x in FIB_EXTENSIONS]
     else:
         hi=max(range(len(w)),key=lambda i:w[i]["high"])
-        if hi>=len(w)-5:return {"valid":False,"reason":"No completed bearish impulse."}
         li=min(range(hi+1,len(w)),key=lambda i:w[i]["low"])
+        if li>=len(w)-5:return {"valid":False,"reason":"Bearish impulse endpoint is too recent; wait for at least five completed pullback candles."}
         high,low=float(w[hi]["high"]),float(w[li]["low"]); impulse=high-low
         if impulse<3*atr:return {"valid":False,"reason":"Bearish impulse too small relative to ATR."}
         levels={str(x):round(low+impulse*x,8) for x in FIB_RETRACEMENTS}
