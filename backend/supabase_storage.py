@@ -65,7 +65,7 @@ def save_candle_batch(series_items):
         )
         response.raise_for_status()
         return True
-  except requests.RequestException as exc:
+   except requests.RequestException as exc:
     response = getattr(exc, "response", None)
     status = response.status_code if response is not None else "unavailable"
     detail = response.text[:500] if response is not None else str(exc)[:500]
@@ -75,6 +75,7 @@ def save_candle_batch(series_items):
         detail,
     )
     return False
+
 
 
 
