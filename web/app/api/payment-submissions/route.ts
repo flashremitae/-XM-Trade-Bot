@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAccessContext } from "@/lib/access";
+import { getAccessContext, isSameOriginRequest } from "@/lib/access";
 
 export async function GET() {
   const { supabase, user } = await getAccessContext();
@@ -17,6 +17,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   const { supabase, user } = await getAccessContext();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
