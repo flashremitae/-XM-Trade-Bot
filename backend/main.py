@@ -274,6 +274,39 @@ def chart_data(symbol: str, timeframe: str = "M15"):
             "order_execution_enabled": False}
 
 
+
+
+def merge_candle_history(existing: list[dict], incoming: list[dict], limit: int = 300):
+    """
+    Merge completed candles while returning only timestamps newer than
+    the latest candle already held in memory. This prevents repeatedly
+    upserting the same rolling history batch into Supabase.
+    """
+    existing_by_time = {
+        candle["time_utc"]: candle
+        for candle in existing
+    }
+
+    latest_existing = max(existing_by_time) if existing_by_time else None
+
+    new_candles = [
+        candle
+        for candle in incoming
+        if latest_existing is None or candle["time_utc"] > latest_existing
+    ]
+
+    merged_by_time = dict(existing_by_time)
+    for candle in incoming:
+        merged_by_time[candle["time_utc"]] = candle
+
+    merged = sorted(
+        merged_by_time.values(),
+        key=lambda candle: candle["time_utc"],
+    )[-limit:]
+
+    return merged, new_candles
+
+
 @app.post("/internal/mt5/quotes")
 def receive_quotes(payload: QuoteBatch, authorization: str | None = Header(default=None)):
     authorize_bridge(authorization)
@@ -305,6 +338,8 @@ def receive_candles(payload: CandleBatch, authorization: str | None = Header(def
 
     now = datetime.now(timezone.utc)
     accepted_items = []
+    persistence_items = []
+    persisted_candle_count = 0
 
     for series in payload.series:
         normalized = []
@@ -333,13 +368,27 @@ def receive_candles(payload: CandleBatch, authorization: str | None = Header(def
         normalized.sort(key=lambda c: c["time_utc"])
 
         if len(normalized) >= 50:
+            existing = latest_candles.get(series.symbol, {}).get(series.timeframe, [])
+            merged, new_candles = merge_candle_history(existing, normalized)
+
             accepted_items.append({
                 "symbol": series.symbol,
                 "timeframe": series.timeframe,
-                "candles": normalized[-300:],
+                "candles": merged,
             })
 
-    if accepted_items and not save_candle_batch(accepted_items):
+            if new_candles:
+                persistence_items.append({
+                    "symbol": series.symbol,
+                    "timeframe": series.timeframe,
+                    "candles": new_candles,
+                })
+                persisted_candle_count += len(new_candles)
+
+    # Persist only candles newer than the latest in-memory candle.
+    # Existing restored history and overlapping bridge batches are not
+    # repeatedly written to Supabase every 15-second bridge cycle.
+    if persistence_items and not save_candle_batch(persistence_items):
         raise HTTPException(
             status_code=503,
             detail="Candle persistence unavailable; batch was not accepted",
@@ -350,6 +399,8 @@ def receive_candles(payload: CandleBatch, authorization: str | None = Header(def
 
     return {
         "accepted_series": len(accepted_items),
+        "persisted_series": len(persistence_items),
+        "persisted_candles": persisted_candle_count,
         "order_execution_enabled": False,
         "time_utc": now,
     }
