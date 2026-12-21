@@ -183,6 +183,37 @@ create policy "Admins read audit logs"
     )
   );
 
+
+create or replace function public.audit_subscription_settings_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+begin
+  insert into public.admin_audit_logs (
+    actor_user_id, event_type, entity_type, entity_id, details
+  )
+  values (
+    auth.uid(),
+    'subscription_settings_updated',
+    'subscription_settings',
+    'singleton',
+    jsonb_build_object(
+      'monthly_price', new.monthly_price,
+      'currency', new.currency,
+      'payment_instructions_changed', coalesce(new.payment_instructions, '') <> coalesce(old.payment_instructions, '')
+    )
+  );
+  return new;
+end;
+$;
+
+drop trigger if exists subscription_settings_audit_log on public.subscription_settings;
+create trigger subscription_settings_audit_log
+after update on public.subscription_settings
+for each row execute function public.audit_subscription_settings_change();
+
 create or replace function public.admin_review_payment(
   p_submission_id uuid,
   p_decision text,
