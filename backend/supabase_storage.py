@@ -18,6 +18,12 @@ def _config():
     key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 
     if not url or not key:
+        missing = []
+        if not url:
+            missing.append("SUPABASE_URL")
+        if not key:
+            missing.append("SUPABASE_SERVICE_ROLE_KEY")
+        logger.error("Candle storage configuration is missing: %s.", ", ".join(missing))
         return None
 
     return url, key
@@ -113,14 +119,20 @@ def _load_one_series(url, key, symbol, timeframe, limit):
             "order": "candle_time.desc",
             "limit": str(limit),
         },
-        timeout=20,
+        timeout=(5, 20),
     )
 
     response.raise_for_status()
 
+    payload = response.json()
+    if not isinstance(payload, list):
+        raise ValueError("Supabase candle response was not a JSON array")
+
     candles = []
 
-    for row in reversed(response.json()):
+    for row in reversed(payload):
+        if not isinstance(row, dict):
+            raise ValueError("Supabase candle row was not an object")
         timestamp = datetime.fromisoformat(
             row["candle_time"].replace("Z", "+00:00")
         )
@@ -166,24 +178,65 @@ def load_candles(symbols, timeframes, limit=300):
     if not pairs:
         return restored
 
+    logger.warning(
+        "Supabase candle restore querying %s series with up to %s workers.",
+        len(pairs),
+        min(MAX_RESTORE_WORKERS, len(pairs)),
+    )
+
     try:
         worker_count = min(MAX_RESTORE_WORKERS, len(pairs))
 
         with ThreadPoolExecutor(max_workers=worker_count) as executor:
-            results = executor.map(
-                lambda pair: _load_one_series(
-                    url, key, pair[0], pair[1], limit
-                ),
-                pairs,
-            )
+            futures = {
+                executor.submit(
+                    _load_one_series, url, key, symbol, timeframe, limit
+                ): (symbol, timeframe)
+                for symbol, timeframe in pairs
+            }
 
-            for symbol, timeframe, candles in results:
-                restored[symbol][timeframe] = candles
+            for future, pair in futures.items():
+                try:
+                    symbol, timeframe, candles = future.result()
+                    restored[symbol][timeframe] = candles
+                except requests.RequestException as exc:
+                    logger.error(
+                        "Supabase candle restore request failed for %s/%s: %s",
+                        pair[0],
+                        pair[1],
+                        type(exc).__name__,
+                    )
+                    raise
+                except Exception as exc:
+                    logger.exception(
+                        "Supabase candle restore data/task failure for %s/%s (%s).",
+                        pair[0],
+                        pair[1],
+                        type(exc).__name__,
+                    )
+                    raise
 
+        candle_count = sum(
+            len(candles)
+            for frames in restored.values()
+            for candles in frames.values()
+        )
+        logger.warning(
+            "Supabase candle restore query finished: %s series checked, %s candles returned.",
+            len(pairs),
+            candle_count,
+        )
         return restored
 
     except requests.RequestException as exc:
         _log_request_error("Supabase candle restore", exc)
+        return None
+
+    except Exception as exc:
+        logger.exception(
+            "Supabase candle restore stopped after an unexpected error (%s).",
+            type(exc).__name__,
+        )
         return None
 
     except (ValueError, KeyError, TypeError) as exc:
