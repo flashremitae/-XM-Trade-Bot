@@ -1,15 +1,25 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getAccessContext } from "@/lib/access";
 
 export async function GET() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const access = await getAccessContext();
+  if (!access.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!access.isAdmin && !access.hasActiveSubscription) {
+    return NextResponse.json({ error: "An active subscription is required.", code: "SUBSCRIPTION_REQUIRED" }, { status: 403 });
+  }
+
   const base = process.env.XM_BOT_API_URL?.replace(/\/$/, "");
-  if (!base) return NextResponse.json({ signals: [], status: "DATA_UNAVAILABLE" });
+  if (!base) return NextResponse.json({ signals: [], status: "DATA_UNAVAILABLE" }, { status: 503 });
+
   try {
-    const response = await fetch(`${base}/api/signals`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
-    return NextResponse.json(await response.json(), { status: response.status, headers: { "Cache-Control": "no-store" } });
+    const response = await fetch(`${base}/api/signals`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    return NextResponse.json(await response.json(), {
+      status: response.status,
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch {
     return NextResponse.json({ signals: [], status: "DATA_UNAVAILABLE" }, { status: 503 });
   }
