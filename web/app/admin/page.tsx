@@ -16,7 +16,7 @@ export default async function AdminPage() {
       .eq("singleton", true)
       .maybeSingle(),
     supabase.from("payment_submissions")
-      .select("id, user_id, payment_reference, payment_note, submitted_at")
+      .select("id, user_id, payment_reference, payment_note, monthly_price, currency, submitted_at")
       .eq("status", "pending")
       .order("submitted_at", { ascending: true })
       .limit(100),
