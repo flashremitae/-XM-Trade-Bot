@@ -36,7 +36,8 @@ The Windows-only `windows_mt5_bridge.py` connects to the XM MT5 desktop terminal
 
 - Signals are informational and experimental; they are not validated trading instructions.
 - No order placement, modification or closing is implemented. `order_execution_enabled` is always false.
-- Missing or stale data must produce WAIT / DATA_UNAVAILABLE, never invented prices.
+- Missing or stale candles or quotes must produce WAIT / DATA_UNAVAILABLE, never invented prices. Confirmed signals are blocked when a per-instrument spread threshold is missing or the live spread exceeds its configured limit.
+- Configure MAX_SPREAD_BPS_BY_SYMBOL as a JSON object keyed by exact XM symbol, with each value a verified maximum spread in basis points. Leave it empty until the limits are confirmed; the signal engine then fails closed.
 - TradingView widgets can display TradingView-provided data, but TradingView does not offer a general raw market-data API for backend signal calculations. The signal engine uses the XM MT5 feed.
 - This API currently uses in-memory market state, not durable historical storage. Do not treat it as production-ready until persistent storage, uptime, signal lifecycle monitoring and strategy validation are completed.
 - Configure `WEB_ALLOWED_ORIGINS` as a comma-separated list of trusted website origins. Do not use a wildcard in production.
