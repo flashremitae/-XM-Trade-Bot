@@ -1,15 +1,44 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { getAccessContext } from "@/lib/access";
+import SubscriptionManagement from "./subscription-management";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { supabase, user, isAdmin } = await getAccessContext();
   if (!user) redirect("/login");
-  const { data: roleRow } = await supabase.from("app_roles").select("role").eq("user_id", user.id).maybeSingle();
-  if (roleRow?.role !== "admin") redirect("/dashboard");
+  if (!isAdmin) redirect("/membership");
 
-  return <main className="adminPage"><header className="dashboardHeader"><Link className="authBrand" href="/">XM <span>TRADING SIGNALS</span></Link><Link href="/dashboard">← Back to charts</Link></header><section className="adminPanel"><div className="eyebrow">SINGLE ADMIN CONSOLE</div><h1>Administrator workspace</h1><p>Signed in as {user.email}. This account is recognised by the protected database role, not by editable profile metadata.</p><div className="adminGrid"><article><b>Indicator presets</b><p>Scalping and holding indicator defaults are centrally defined. Users cannot modify these values.</p></article><article><b>Chart timeframes</b><p>Users can select 1m, 3m, 5m, 15m, 30m, 1H, 2H, 4H, 8H and 24H.</p></article><article><b>Signal delivery</b><p>Telegram automation remains pending until a verified signal feed and bot credentials are configured securely.</p></article></div></section></main>;
+  const [{ data: settings }, { data: submissions }] = await Promise.all([
+    supabase.from("subscription_settings")
+      .select("monthly_price, currency, payment_instructions")
+      .eq("singleton", true)
+      .maybeSingle(),
+    supabase.from("payment_submissions")
+      .select("id, user_id, payment_reference, payment_note, submitted_at")
+      .eq("status", "pending")
+      .order("submitted_at", { ascending: true })
+      .limit(100),
+  ]);
+
+  return (
+    <main className="adminPage">
+      <header className="dashboardHeader">
+        <Link className="authBrand" href="/">XM <span>TRADING SIGNALS</span></Link>
+        <Link href="/dashboard">← Back to charts</Link>
+      </header>
+      <section className="adminPanel">
+        <div className="eyebrow">SINGLE ADMIN CONSOLE</div>
+        <h1>Administrator workspace</h1>
+        <p>Signed in as {user.email}. Administrator access is granted only by the protected database role.</p>
+        <div className="adminGrid">
+          <article><b>Indicator presets</b><p>Scalping and holding indicator defaults remain centrally defined.</p></article>
+          <article><b>Chart access</b><p>Administrators can access the chart workspace without purchasing a subscription. Regular accounts require an active monthly subscription.</p></article>
+          <article><b>Execution safety</b><p>Market analysis only. Broker order execution remains disabled.</p></article>
+        </div>
+        <SubscriptionManagement settings={settings ?? null} submissions={submissions ?? []} />
+      </section>
+    </main>
+  );
 }
