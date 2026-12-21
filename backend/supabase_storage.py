@@ -1,4 +1,5 @@
-﻿import logging
+
+import logging
 import os
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -7,6 +8,7 @@ from datetime import datetime, timezone
 import requests
 
 logger = logging.getLogger(__name__)
+
 TABLE_URL = "/rest/v1/market_candles"
 MAX_RESTORE_WORKERS = 10
 
@@ -14,8 +16,10 @@ MAX_RESTORE_WORKERS = 10
 def _config():
     url = os.getenv("SUPABASE_URL", "").rstrip("/")
     key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+
     if not url or not key:
         return None
+
     return url, key
 
 
@@ -28,11 +32,30 @@ def _headers(key):
     }
 
 
+def _log_request_error(operation, exc):
+    response = getattr(exc, "response", None)
+
+    if response is not None:
+        logger.error(
+            "%s failed: HTTP %s; response: %s",
+            operation,
+            response.status_code,
+            response.text[:500],
+        )
+    else:
+        logger.error(
+            "%s failed: %s",
+            operation,
+            str(exc)[:500],
+        )
+
+
 def save_candle_batch(series_items):
     if not series_items:
         return True
 
     config = _config()
+
     if not config:
         logger.error("Candle persistence is not configured.")
         return False
@@ -65,18 +88,10 @@ def save_candle_batch(series_items):
         )
         response.raise_for_status()
         return True
-   except requests.RequestException as exc:
-    response = getattr(exc, "response", None)
-    status = response.status_code if response is not None else "unavailable"
-    detail = response.text[:500] if response is not None else str(exc)[:500]
-    logger.error(
-        "Supabase candle batch save failed: HTTP %s; %s",
-        status,
-        detail,
-    )
-    return False
 
-
+    except requests.RequestException as exc:
+        _log_request_error("Supabase candle batch save", exc)
+        return False
 
 
 def save_candles(symbol, timeframe, candles):
@@ -100,15 +115,20 @@ def _load_one_series(url, key, symbol, timeframe, limit):
         },
         timeout=20,
     )
+
     response.raise_for_status()
 
     candles = []
+
     for row in reversed(response.json()):
         timestamp = datetime.fromisoformat(
             row["candle_time"].replace("Z", "+00:00")
         )
+
         if timestamp.tzinfo is None:
-            raise ValueError("Database candle timestamp has no timezone")
+            raise ValueError(
+                "Database candle timestamp has no timezone"
+            )
 
         timestamp = timestamp.astimezone(timezone.utc)
 
@@ -125,6 +145,7 @@ def _load_one_series(url, key, symbol, timeframe, limit):
 
 def load_candles(symbols, timeframes, limit=300):
     config = _config()
+
     if not config:
         logger.error("Candle persistence is not configured.")
         return None
@@ -133,6 +154,7 @@ def load_candles(symbols, timeframes, limit=300):
         raise ValueError("Candle restore limit must be positive")
 
     url, key = config
+
     pairs = [
         (symbol, timeframe)
         for symbol in symbols
@@ -160,8 +182,13 @@ def load_candles(symbols, timeframes, limit=300):
 
         return restored
 
-    except (requests.RequestException, ValueError, KeyError, TypeError):
-        logger.error("Supabase candle restore failed; details withheld.")
+    except requests.RequestException as exc:
+        _log_request_error("Supabase candle restore", exc)
         return None
 
-
+    except (ValueError, KeyError, TypeError) as exc:
+        logger.error(
+            "Supabase candle restore data error: %s",
+            str(exc)[:500],
+        )
+        return None
