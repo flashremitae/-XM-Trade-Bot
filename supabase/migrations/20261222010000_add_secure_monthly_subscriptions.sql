@@ -69,6 +69,24 @@ create table if not exists public.admin_audit_logs (
 create index if not exists admin_audit_logs_created_at
   on public.admin_audit_logs (created_at desc);
 
+
+create or replace function public.set_subscription_settings_audit_fields()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $
+begin
+  new.updated_by := auth.uid();
+  new.updated_at := now();
+  return new;
+end;
+$;
+
+drop trigger if exists subscription_settings_audit_fields on public.subscription_settings;
+create trigger subscription_settings_audit_fields
+before update on public.subscription_settings
+for each row execute function public.set_subscription_settings_audit_fields();
+
 alter table public.subscription_settings enable row level security;
 alter table public.subscriptions enable row level security;
 alter table public.payment_submissions enable row level security;
@@ -80,7 +98,7 @@ revoke all on public.payment_submissions from anon, authenticated;
 revoke all on public.admin_audit_logs from anon, authenticated;
 
 grant select on public.subscription_settings to authenticated;
-grant update (monthly_price, currency, payment_instructions, updated_by, updated_at)
+grant update (monthly_price, currency, payment_instructions)
   on public.subscription_settings to authenticated;
 
 grant select on public.subscriptions to authenticated;
