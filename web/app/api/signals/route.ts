@@ -8,6 +8,8 @@ export async function GET() {
     return NextResponse.json({ error: "An active subscription is required.", code: "SUBSCRIPTION_REQUIRED" }, { status: 403 });
   }
 
+  const webApiToken = process.env.WEB_API_TOKEN?.trim();
+  if (!webApiToken) return NextResponse.json({ error: "Subscriber API access is not configured." }, { status: 503 });
   const base = process.env.XM_BOT_API_URL?.replace(/\/$/, "");
   if (!base) return NextResponse.json({ signals: [], status: "DATA_UNAVAILABLE" }, { status: 503 });
 
@@ -15,6 +17,7 @@ export async function GET() {
     const response = await fetch(`${base}/api/signals`, {
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
+      headers: { "X-Web-Api-Token": webApiToken },
     });
     return NextResponse.json(await response.json(), {
       status: response.status,
