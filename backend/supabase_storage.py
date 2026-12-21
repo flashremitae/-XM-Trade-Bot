@@ -184,12 +184,6 @@ def load_candles(symbols, timeframes, limit=300):
         min(MAX_RESTORE_WORKERS, len(pairs)),
     )
 
-    logger.warning(
-        "Supabase candle restore querying %s series with up to %s workers.",
-        len(pairs),
-        min(MAX_RESTORE_WORKERS, len(pairs)),
-    )
-
     try:
         worker_count = min(MAX_RESTORE_WORKERS, len(pairs))
 
@@ -242,19 +236,5 @@ def load_candles(symbols, timeframes, limit=300):
         logger.exception(
             "Supabase candle restore stopped after an unexpected error (%s).",
             type(exc).__name__,
-        )
-        return None
-
-    except Exception as exc:
-        logger.exception(
-            "Supabase candle restore stopped after an unexpected error (%s).",
-            type(exc).__name__,
-        )
-        return None
-
-    except (ValueError, KeyError, TypeError) as exc:
-        logger.error(
-            "Supabase candle restore data error: %s",
-            str(exc)[:500],
         )
         return None
