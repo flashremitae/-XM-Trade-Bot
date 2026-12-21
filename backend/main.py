@@ -224,6 +224,7 @@ def markets(x_web_api_token: str | None = Header(default=None)):
 @app.get("/api/signals")
 def signals(x_web_api_token: str | None = Header(default=None)):
     authorize_web_api(x_web_api_token)
+    now = datetime.now(timezone.utc)
     output = []
     for symbol in SYMBOLS:
         quote = latest_quotes.get(symbol)
