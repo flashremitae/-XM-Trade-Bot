@@ -278,9 +278,9 @@ async def _monitor_loop():
     global _last_snapshot
     import requests
     base = os.getenv("XM_BOT_API_URL", "http://127.0.0.1:8000").rstrip("/")
-    headers = _backend_headers()
     while True:
         try:
+            headers = _backend_headers()
             health = await asyncio.to_thread(lambda: requests.get(base + "/health", timeout=8).json())
             markets = await asyncio.to_thread(lambda: requests.get(base + "/api/markets", headers=headers, timeout=8).json())
             signals = await asyncio.to_thread(lambda: requests.get(base + "/api/signals", headers=headers, timeout=8).json().get("signals", []))
