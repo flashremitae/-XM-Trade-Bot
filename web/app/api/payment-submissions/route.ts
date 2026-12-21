@@ -18,8 +18,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
-  const { supabase, user } = await getAccessContext();
+  const { supabase, user, isAdmin } = await getAccessContext();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (isAdmin) return NextResponse.json({ error: "Administrator accounts do not require a paid subscription." }, { status: 403 });
 
   let body: unknown;
   try {
