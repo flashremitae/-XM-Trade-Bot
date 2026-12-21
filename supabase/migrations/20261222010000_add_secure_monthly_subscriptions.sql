@@ -286,9 +286,9 @@ begin
           end,
           expires_at = (
             case
-              when public.subscriptions.status = 'active'
+              when current_subscription.status = 'active'
                 and current_subscription.expires_at > v_now
-              then public.subscriptions.expires_at
+              then current_subscription.expires_at
               else v_now
             end
           ) + interval '1 month',
