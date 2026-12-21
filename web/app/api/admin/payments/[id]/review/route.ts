@@ -37,6 +37,6 @@ export async function POST(
     p_reason: reason,
   });
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  if (error) return NextResponse.json({ error: "Unable to process this payment review. Check that the submission is pending and the database migration is applied." }, { status: 400 });
   return NextResponse.json({ result: data });
 }
