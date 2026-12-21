@@ -1,7 +1,9 @@
 import asyncio
 import logging
+import math
 import os
 import secrets
+import json
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -89,6 +91,38 @@ def authorize_bridge(authorization: str | None):
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 
+def spread_limit_for_symbol(symbol: str) -> float | None:
+    try:
+        configured = json.loads(os.getenv("MAX_SPREAD_BPS_BY_SYMBOL", "{}"))
+        value = configured.get(symbol)
+        limit = float(value)
+        return limit if math.isfinite(limit) and limit > 0 else None
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return None
+
+
+def quote_quality(quote: dict | None, now: datetime, max_spread_bps: float | None) -> dict:
+    if not quote:
+        return {"fresh": False, "status": "QUOTE_MISSING", "spread_bps": None}
+
+    age = (now - quote["time_utc"]).total_seconds()
+    if age < 0 or age > QUOTE_MAX_AGE_SECONDS or quote["ask"] < quote["bid"]:
+        return {"fresh": False, "status": "QUOTE_STALE_OR_INVALID", "spread_bps": None}
+
+    midpoint = (quote["ask"] + quote["bid"]) / 2
+    if midpoint <= 0:
+        return {"fresh": False, "status": "QUOTE_INVALID", "spread_bps": None}
+
+    spread_bps = ((quote["ask"] - quote["bid"]) / midpoint) * 10000
+    if max_spread_bps is None:
+        return {"fresh": True, "status": "SPREAD_LIMIT_UNCONFIGURED", "spread_bps": round(spread_bps, 4)}
+
+    if spread_bps > max_spread_bps:
+        return {"fresh": True, "status": "SPREAD_TOO_WIDE", "spread_bps": round(spread_bps, 4)}
+
+    return {"fresh": True, "status": "ACCEPTABLE", "spread_bps": round(spread_bps, 4)}
+
+
 def ema(values: list[float], period: int) -> float:
     multiplier = 2 / (period + 1)
     result = sum(values[:period]) / period
@@ -171,6 +205,31 @@ def signals():
     now = datetime.now(timezone.utc)
     output = []
     for symbol in SYMBOLS:
+        quote = latest_quotes.get(symbol)
+        quote_check = quote_quality(quote, now, spread_limit_for_symbol(symbol))
+        if not quote_check["fresh"] or quote_check["status"] == "SPREAD_LIMIT_UNCONFIGURED":
+            reason = (
+                "XM quote feed is missing, stale or invalid."
+                if not quote_check["fresh"]
+                else "A per-instrument maximum spread threshold has not been configured; signal publication is blocked."
+            )
+            for timeframe in TIMEFRAME_MAX_AGE:
+                output.append({
+                    "symbol": symbol,
+                    "timeframe": timeframe,
+                    "status": "DATA_UNAVAILABLE",
+                    "direction": None,
+                    "reason": reason,
+                    "spread_status": quote_check["status"],
+                    "spread_bps": quote_check["spread_bps"],
+                    "entry": None,
+                    "stop_loss": None,
+                    "take_profits": [],
+                    "risk_reward": [],
+                    "order_execution_enabled": False,
+                })
+            continue
+
         frames = latest_candles.get(symbol, {})
         for timeframe, max_age in TIMEFRAME_MAX_AGE.items():
             candles = frames.get(timeframe, [])
@@ -178,8 +237,14 @@ def signals():
                 "symbol": symbol, "timeframe": timeframe, "status": "NO_TRADE",
                 "direction": None, "reason": "Waiting for sufficient fresh XM MT5 candles.",
                 "trend": "UNKNOWN", "entry": None, "stop_loss": None,
-                "take_profits": [], "risk_reward": [], "order_execution_enabled": False,
+                "take_profits": [], "risk_reward": [], "spread_status": quote_check["status"],
+                "spread_bps": quote_check["spread_bps"], "order_execution_enabled": False,
             }
+            if quote_check["status"] == "SPREAD_TOO_WIDE":
+                item["status"] = "WAIT"
+                item["reason"] = "Current XM bid/ask spread exceeds the configured per-instrument limit."
+                output.append(item)
+                continue
             if len(candles) < 60:
                 item["reason"] = "At least 60 completed candles are required for this timeframe."
                 output.append(item)
