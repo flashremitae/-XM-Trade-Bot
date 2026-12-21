@@ -4,9 +4,9 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type Settings = { monthly_price: number | null; currency: string | null; payment_instructions: string | null };
-type Submission = { id: string; user_id: string; payment_reference: string; payment_note: string | null; monthly_price: number; currency: string; submitted_at: string };
+type Submission = { id: string; user_id: string; payment_reference: string; payment_note: string | null; monthly_price: number; currency: string; submitted_at: string };\ntype AuditLog = { id: number; event_type: string; target_user_id: string | null; details: Record<string, unknown>; created_at: string };
 
-export default function SubscriptionManagement({ settings, submissions }: { settings: Settings | null; submissions: Submission[] }) {
+export default function SubscriptionManagement({ settings, submissions, auditLogs }: { settings: Settings | null; submissions: Submission[]; auditLogs: AuditLog[] }) {
   const router = useRouter();
   const [price, setPrice] = useState(settings?.monthly_price?.toString() ?? "");
   const [currency, setCurrency] = useState(settings?.currency ?? "");
@@ -84,6 +84,17 @@ export default function SubscriptionManagement({ settings, submissions }: { sett
             </div>
           </div>
         )) : <p>No pending payment submissions.</p>}
+      </article>
+      <article style={{ gridColumn: "1 / -1" }}>
+        <b>Administrator audit history</b>
+        <p>Recent subscription-setting and payment-review actions.</p>
+        {auditLogs.length ? auditLogs.map((item) => (
+          <div key={item.id} style={{ borderTop: "1px solid rgba(255,255,255,.12)", padding: "10px 0" }}>
+            <p><b>{item.event_type}</b> · {new Date(item.created_at).toLocaleString()}</p>
+            {item.target_user_id ? <p><small>Target user: {item.target_user_id}</small></p> : null}
+            <p><small>{JSON.stringify(item.details)}</small></p>
+          </div>
+        )) : <p>No administrator actions recorded yet.</p>}
       </article>
       {message ? <p role="status" style={{ gridColumn: "1 / -1" }}>{message}</p> : null}
     </div>
