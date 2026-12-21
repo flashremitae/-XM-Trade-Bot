@@ -87,6 +87,8 @@ create trigger subscription_settings_audit_fields
 before update on public.subscription_settings
 for each row execute function public.set_subscription_settings_audit_fields();
 
+revoke all on function public.set_subscription_settings_audit_fields() from public, anon, authenticated;
+
 alter table public.subscription_settings enable row level security;
 alter table public.subscriptions enable row level security;
 alter table public.payment_submissions enable row level security;
@@ -214,6 +216,8 @@ create trigger subscription_settings_audit_log
 after update on public.subscription_settings
 for each row execute function public.audit_subscription_settings_change();
 
+revoke all on function public.audit_subscription_settings_change() from public, anon, authenticated;
+
 create or replace function public.admin_review_payment(
   p_submission_id uuid,
   p_decision text,
@@ -237,7 +241,7 @@ begin
     raise exception 'Administrator access required' using errcode = '42501';
   end if;
 
-  if p_decision not in ('approve', 'reject') then
+  if p_decision is null or p_decision not in ('approve', 'reject') then
     raise exception 'Decision must be approve or reject' using errcode = '22023';
   end if;
 
@@ -266,7 +270,7 @@ begin
   where id = p_submission_id;
 
   if p_decision = 'approve' then
-    insert into public.subscriptions (
+    insert into public.subscriptions as current_subscription (
       user_id, status, starts_at, expires_at, updated_at, updated_by
     )
     values (
@@ -275,15 +279,15 @@ begin
     on conflict (user_id) do update
       set status = 'active',
           starts_at = case
-            when public.subscriptions.status = 'active'
-              and public.subscriptions.expires_at > v_now
-            then public.subscriptions.starts_at
+            when current_subscription.status = 'active'
+              and current_subscription.expires_at > v_now
+            then current_subscription.starts_at
             else v_now
           end,
           expires_at = (
             case
               when public.subscriptions.status = 'active'
-                and public.subscriptions.expires_at > v_now
+                and current_subscription.expires_at > v_now
               then public.subscriptions.expires_at
               else v_now
             end
