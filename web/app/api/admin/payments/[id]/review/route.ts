@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { getAccessContext, isSameOriginRequest } from "@/lib/access";
 
 export async function POST(
@@ -6,7 +7,9 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ) {
   if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
-  const { supabase, user, isAdmin } = await getAccessContext();
+
+  // Verify the real cookie-backed user session and server-side admin role first.
+  const { user, isAdmin } = await getAccessContext();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!isAdmin) return NextResponse.json({ error: "Administrator access required." }, { status: 403 });
 
@@ -32,7 +35,19 @@ export async function POST(
     return NextResponse.json({ error: "Review reason is too long." }, { status: 400 });
   }
 
-  const { data, error } = await supabase.rpc("admin_review_payment", {
+  // This privileged client is created only inside this server route. Never use
+  // the service-role secret in a browser component or NEXT_PUBLIC_ variable.
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceRoleKey) {
+    return NextResponse.json({ error: "Server payment-review credentials are not configured." }, { status: 503 });
+  }
+
+  const adminClient = createSupabaseClient(url, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+  });
+  const { data, error } = await adminClient.rpc("admin_review_payment_server", {
+    p_actor: user.id,
     p_submission_id: id,
     p_decision: decision,
     p_reason: reason,
