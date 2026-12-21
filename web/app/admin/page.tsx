@@ -10,7 +10,7 @@ export default async function AdminPage() {
   if (!user) redirect("/login");
   if (!isAdmin) redirect("/membership");
 
-  const [{ data: settings }, { data: submissions }] = await Promise.all([
+  const [{ data: settings }, { data: submissions }, { data: auditLogs }] = await Promise.all([
     supabase.from("subscription_settings")
       .select("monthly_price, currency, payment_instructions")
       .eq("singleton", true)
@@ -20,6 +20,10 @@ export default async function AdminPage() {
       .eq("status", "pending")
       .order("submitted_at", { ascending: true })
       .limit(100),
+    supabase.from("admin_audit_logs")
+      .select("id, event_type, target_user_id, details, created_at")
+      .order("created_at", { ascending: false })
+      .limit(25),
   ]);
 
   return (
@@ -37,7 +41,7 @@ export default async function AdminPage() {
           <article><b>Chart access</b><p>Administrators can access the chart workspace without purchasing a subscription. Regular accounts require an active monthly subscription.</p></article>
           <article><b>Execution safety</b><p>Market analysis only. Broker order execution remains disabled.</p></article>
         </div>
-        <SubscriptionManagement settings={settings ?? null} submissions={submissions ?? []} />
+        <SubscriptionManagement settings={settings ?? null} submissions={submissions ?? []} auditLogs={auditLogs ?? []} />
       </section>
     </main>
   );
