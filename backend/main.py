@@ -107,6 +107,16 @@ candle_restore_status = {
 }
 
 
+candle_restore_status = {
+    "status": "not_started",
+    "requested_series": 0,
+    "restored_series": 0,
+    "restored_candles": 0,
+    "completed_at": None,
+    "error_type": None,
+}
+
+
 @app.on_event("startup")
 async def start_background_services():
     requested_series = len(SYMBOLS) * len(TIMEFRAME_MAX_AGE)
@@ -402,5 +412,6 @@ def receive_candles(payload: CandleBatch, authorization: str | None = Header(def
     return {
         "accepted_series": len(accepted_items),
         "order_execution_enabled": False,
+        "candle_restore": dict(candle_restore_status),
         "time_utc": now,
     }
