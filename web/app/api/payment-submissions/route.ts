@@ -7,7 +7,7 @@ export async function GET() {
 
   const { data, error } = await supabase
     .from("payment_submissions")
-    .select("id, payment_reference, payment_note, status, submitted_at, reviewed_at, review_reason")
+    .select("id, payment_reference, payment_note, monthly_price, currency, status, submitted_at, reviewed_at, review_reason")
     .eq("user_id", user.id)
     .order("submitted_at", { ascending: false })
     .limit(20);
