@@ -25,7 +25,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sym
   try {
     const response = await fetch(
       `${base}/api/chart/${encodeURIComponent(symbol)}?timeframe=${timeframe}`,
-      { cache: "no-store", signal: AbortSignal.timeout(8000) },
+      { cache: "no-store", signal: AbortSignal.timeout(8000), headers: { "X-Web-Api-Token": webApiToken } },
     );
     const payload = await response.json();
     return NextResponse.json(payload, {
