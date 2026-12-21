@@ -2,6 +2,9 @@
 -- This migration does not create or promote an administrator account.
 -- The existing app_roles seed remains the sole source of administrator authority.
 
+-- This event-trigger function is internal infrastructure, not an RPC endpoint.
+revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
+
 create table if not exists public.subscription_settings (
   singleton boolean primary key default true check (singleton),
   monthly_price numeric(12,2),
@@ -99,7 +102,7 @@ create or replace function public.prepare_payment_submission()
 returns trigger
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
   v_settings public.subscription_settings%rowtype;
@@ -232,7 +235,7 @@ create or replace function public.audit_subscription_settings_change()
 returns trigger
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 begin
   insert into public.admin_audit_logs (
@@ -268,7 +271,7 @@ create or replace function public.admin_review_payment(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
   v_actor uuid := auth.uid();
