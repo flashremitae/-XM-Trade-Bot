@@ -17,7 +17,7 @@ export default async function MembershipPage() {
       .eq("singleton", true)
       .maybeSingle(),
     supabase.from("payment_submissions")
-      .select("id, payment_reference, status, submitted_at, review_reason")
+      .select("id, payment_reference, monthly_price, currency, status, submitted_at, review_reason")
       .eq("user_id", user.id)
       .order("submitted_at", { ascending: false })
       .limit(10),
