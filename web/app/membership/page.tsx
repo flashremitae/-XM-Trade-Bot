@@ -53,7 +53,7 @@ export default async function MembershipPage() {
           <ul>
             {(submissions ?? []).map((item) => (
               <li key={item.id} style={{ marginBottom: 10 }}>
-                <b>{item.status.toUpperCase()}</b> · {item.payment_reference} · {new Date(item.submitted_at).toLocaleDateString("en-GB")}
+                <b>{item.status.toUpperCase()}</b> · {item.payment_reference} · {item.currency} {Number(item.monthly_price).toFixed(2)} · {new Date(item.submitted_at).toLocaleDateString("en-GB")}
                 {item.review_reason ? <p>{item.review_reason}</p> : null}
               </li>
             ))}
