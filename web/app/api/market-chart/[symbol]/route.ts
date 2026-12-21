@@ -17,6 +17,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sym
     return NextResponse.json({ status: "DATA_UNAVAILABLE", reason: "Unsupported instrument or timeframe." }, { status: 400 });
   }
 
+  const webApiToken = process.env.WEB_API_TOKEN?.trim();
+  if (!webApiToken) return NextResponse.json({ error: "Subscriber API access is not configured." }, { status: 503 });
   const base = process.env.XM_BOT_API_URL?.replace(/\/$/, "");
   if (!base) return NextResponse.json({ status: "DATA_UNAVAILABLE", reason: "XM market-data API is not configured." }, { status: 503 });
 
