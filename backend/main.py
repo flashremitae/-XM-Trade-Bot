@@ -94,7 +94,11 @@ def authorize_bridge(authorization: str | None):
 def spread_limit_for_symbol(symbol: str) -> float | None:
     try:
         configured = json.loads(os.getenv("MAX_SPREAD_BPS_BY_SYMBOL", "{}"))
+        if not isinstance(configured, dict):
+            return None
         value = configured.get(symbol)
+        if isinstance(value, bool):
+            return None
         limit = float(value)
         return limit if math.isfinite(limit) and limit > 0 else None
     except (TypeError, ValueError, json.JSONDecodeError):
