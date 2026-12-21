@@ -113,26 +113,86 @@ def ema(values: list[float], period: int) -> float:
     return result
 
 
+candle_restore_status = {
+    "status": "not_started",
+    "requested_series": 0,
+    "restored_series": 0,
+    "restored_candles": 0,
+    "completed_at": None,
+    "error_type": None,
+}
+
+
+candle_restore_status = {
+    "status": "not_started",
+    "requested_series": 0,
+    "restored_series": 0,
+    "restored_candles": 0,
+    "completed_at": None,
+    "error_type": None,
+}
+
+
 @app.on_event("startup")
 async def start_background_services():
-    restored = await asyncio.to_thread(
-        load_candles, SYMBOLS, list(TIMEFRAME_MAX_AGE.keys())
+    requested_series = len(SYMBOLS) * len(TIMEFRAME_MAX_AGE)
+    candle_restore_status.update(
+        status="running",
+        requested_series=requested_series,
+        restored_series=0,
+        restored_candles=0,
+        completed_at=None,
+        error_type=None,
+    )
+    logging.warning(
+        "Candle restore starting: %s symbol/timeframe series requested.",
+        requested_series,
     )
 
-    if restored is None:
-        logging.warning(
-            "Historical candles could not be restored; starting without restored history."
+    try:
+        restored = await asyncio.to_thread(
+            load_candles, SYMBOLS, list(TIMEFRAME_MAX_AGE.keys())
         )
-    else:
-        restored_series = 0
-        for symbol, frames in restored.items():
-            for timeframe, candles in frames.items():
-                latest_candles.setdefault(symbol, {})[timeframe] = candles[-300:]
-                restored_series += 1
 
-        logging.info(
-            "Historical candle restoration completed: %s series.",
-            restored_series,
+        if restored is None:
+            candle_restore_status.update(
+                status="failed",
+                completed_at=datetime.now(timezone.utc).isoformat(),
+                error_type="storage_restore_failed",
+            )
+            logging.error(
+                "Candle restore failed; API is starting without restored history."
+            )
+        else:
+            restored_series = 0
+            restored_candles = 0
+            for symbol, frames in restored.items():
+                for timeframe, candles in frames.items():
+                    if candles:
+                        latest_candles.setdefault(symbol, {})[timeframe] = candles[-300:]
+                        restored_series += 1
+                        restored_candles += len(candles)
+
+            candle_restore_status.update(
+                status="completed",
+                restored_series=restored_series,
+                restored_candles=restored_candles,
+                completed_at=datetime.now(timezone.utc).isoformat(),
+            )
+            logging.warning(
+                "Candle restore completed: requested=%s, nonempty_series=%s, candles=%s.",
+                requested_series,
+                restored_series,
+                restored_candles,
+            )
+    except Exception as exc:
+        candle_restore_status.update(
+            status="failed",
+            completed_at=datetime.now(timezone.utc).isoformat(),
+            error_type=type(exc).__name__,
+        )
+        logging.exception(
+            "Unexpected candle restore error; API will continue without restored history."
         )
 
     start_telegram_tasks(app)
@@ -155,6 +215,7 @@ def health():
             for q in latest_quotes.values()
         ),
         "order_execution_enabled": False,
+        "candle_restore": dict(candle_restore_status),
         "time_utc": now,
     }
 
@@ -370,5 +431,6 @@ def receive_candles(payload: CandleBatch, authorization: str | None = Header(def
     return {
         "accepted_series": len(accepted_items),
         "order_execution_enabled": False,
+        "candle_restore": dict(candle_restore_status),
         "time_utc": now,
     }
