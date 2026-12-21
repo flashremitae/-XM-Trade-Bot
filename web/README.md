@@ -1,30 +1,41 @@
 # XM Trading Signals Website
 
-The public marketing landing page is implemented in the Next.js app.
+The Next.js website provides public product information and a protected subscriber workspace.
 
-## Current website stage
+## Subscription implementation status
 
-- Public homepage with product overview, ten XM instruments, scalping and holding analysis descriptions, membership explanation, and risk disclosures.
-- Public preview deliberately does not display fabricated quotes, live chart candles, signal entries, targets, or performance.
-- Subscriber sign-in, registration, payment submission, and subscriber-only APIs are not enabled yet. The membership section clearly indicates setup is in progress.
-- Do not collect payments or share a claim of active subscriber access until authentication and server-side subscription enforcement are implemented and tested.
+The review/admin-subscription-security branch contains the first implementation of:
+- Supabase Auth session checks on the server.
+- Database-backed administrator access using the existing app_roles table.
+- Monthly subscription entitlements and manual payment-reference review.
+- Row-level security policies and an administrator audit log.
+- Server-side subscription checks for the dashboard, chart API and signal API.
+- Administrator bypass of the subscription requirement.
+
+This implementation is not production-ready until its SQL migration has been reviewed and applied, the environment secrets are configured, and the automated build/tests pass. Do not collect payments or activate paid subscribers before these steps.
+
+## Required environment variables
+
+Set these in the Vercel project as server-side variables (never prefix the token with NEXT_PUBLIC_):
+- NEXT_PUBLIC_SUPABASE_URL
+- NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+- XM_BOT_API_URL
+- WEB_API_TOKEN — a long random secret shared privately with the FastAPI service. Do not commit or paste this value into chat.
+
+The backend must have the exact same WEB_API_TOKEN. The website chart and signal proxy routes send it server-to-server; it is never sent to browser JavaScript.
 
 ## Deploy preview to Vercel
 
-1. Import this GitHub repository into Vercel.
-2. Set **Root Directory** to `web`.
-3. Use the default Next.js build settings.
-4. Deploy the `feature/subscriber-signals-platform` branch as a preview deployment.
-5. Do not route the production domain to this branch until the authentication, subscription, and protected API stages pass testing.
-
-## Next implementation stage
-
-Connect a persistent authentication/database provider. The recommended option is Supabase Auth + Postgres, with server-side session validation, email verification, admin roles, monthly subscription records, manual payment submissions, audit logs, and row-level security. Subscriber charts and signal APIs must verify an active subscription server-side on every request.
+1. Set Root Directory to web.
+2. Use the default Next.js build settings.
+3. Deploy a preview branch for validation.
+4. Do not route the production domain to this branch until the migration, access-control tests, API token configuration and build pass.
 
 ## Market-data and execution safeguards
 
-- The backend currently accepts only M15 and H1 candles and stores feed state in process memory.
-- M1, M5, H4, and D1 ingestion plus durable storage must be implemented and validated before those chart timeframes are presented as live.
-- The Windows MT5 bridge remains read-only and demo-only.
-- Telegram subscriber delivery must be redesigned around verified subscriber chats and active subscription checks.
-- No broker order placement, modification, or closing code is included in this website phase.
+- Market data is sourced from the XM MT5 demo bridge.
+- The Windows bridge remains read-only and demo-only.
+- The FastAPI market-data endpoints require the private X-Web-Api-Token header. Direct unauthenticated access must fail closed.
+- The mobile app currently calls the backend directly and must be migrated to authenticated subscriber access before it can read protected market data.
+- No broker order placement, modification, or closing code is included.
+- The backend in-memory market state and signal lifecycle still require production-grade persistence and validation.
