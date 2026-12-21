@@ -178,12 +178,20 @@ def _signal_alert_text(signal: dict) -> str:
     if chart: lines.append("Chart: " + chart)
     return "\n".join(lines)
 
+def _backend_headers() -> dict[str, str]:
+    token = os.getenv("WEB_API_TOKEN", "").strip()
+    if not token:
+        raise RuntimeError("WEB_API_TOKEN is required for protected market-data endpoints")
+    return {"X-Web-Api-Token": token}
+
+
 def _status_text() -> str:
     import requests
     base = os.getenv("XM_BOT_API_URL", "http://127.0.0.1:8000").rstrip("/")
+    headers = _backend_headers()
     health = requests.get(base + "/health", timeout=8).json()
-    markets = requests.get(base + "/api/markets", timeout=8).json()
-    signals = requests.get(base + "/api/signals", timeout=8).json().get("signals", [])
+    markets = requests.get(base + "/api/markets", headers=headers, timeout=8).json()
+    signals = requests.get(base + "/api/signals", headers=headers, timeout=8).json().get("signals", [])
     lines = [
         "XM TRADE BOT STATUS",
         f"Backend: {health.get('status', 'unknown')}",
@@ -272,9 +280,10 @@ async def _monitor_loop():
     base = os.getenv("XM_BOT_API_URL", "http://127.0.0.1:8000").rstrip("/")
     while True:
         try:
+            headers = _backend_headers()
             health = await asyncio.to_thread(lambda: requests.get(base + "/health", timeout=8).json())
-            markets = await asyncio.to_thread(lambda: requests.get(base + "/api/markets", timeout=8).json())
-            signals = await asyncio.to_thread(lambda: requests.get(base + "/api/signals", timeout=8).json().get("signals", []))
+            markets = await asyncio.to_thread(lambda: requests.get(base + "/api/markets", headers=headers, timeout=8).json())
+            signals = await asyncio.to_thread(lambda: requests.get(base + "/api/signals", headers=headers, timeout=8).json().get("signals", []))
             if _last_snapshot:
                 if health.get("mt5_connected") != _last_snapshot.get("mt5_connected"):
                     state = "connected" if health.get("mt5_connected") else "disconnected"
