@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import os
 import secrets
 from datetime import datetime, timezone
@@ -9,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from backend.telegram_bot import start_telegram_tasks, stop_telegram_tasks
 from backend.strategy import fibonacci_trade_plan
+from backend.supabase_storage import load_candles, save_candle_batch
 
 app = FastAPI(
     title="XM Trade Bot API",
@@ -96,6 +99,26 @@ def ema(values: list[float], period: int) -> float:
 
 @app.on_event("startup")
 async def start_background_services():
+    restored = await asyncio.to_thread(
+        load_candles, SYMBOLS, list(TIMEFRAME_MAX_AGE.keys())
+    )
+
+    if restored is None:
+        logging.warning(
+            "Historical candles could not be restored; starting without restored history."
+        )
+    else:
+        restored_series = 0
+        for symbol, frames in restored.items():
+            for timeframe, candles in frames.items():
+                latest_candles.setdefault(symbol, {})[timeframe] = candles[-300:]
+                restored_series += 1
+
+        logging.info(
+            "Historical candle restoration completed: %s series.",
+            restored_series,
+        )
+
     start_telegram_tasks(app)
 
 
@@ -279,20 +302,26 @@ def receive_candles(payload: CandleBatch, authorization: str | None = Header(def
     authorize_bridge(authorization)
     if payload.broker_server != "XMGlobalMU-MT5 2":
         raise HTTPException(status_code=403, detail="Unexpected XM demo server")
+
     now = datetime.now(timezone.utc)
-    accepted = 0
+    accepted_items = []
+
     for series in payload.series:
         normalized = []
         for candle in series.candles:
             timestamp = candle.time_utc
             if timestamp.tzinfo is None:
                 raise HTTPException(status_code=422, detail="Candle timestamps must include a timezone")
+
             timestamp = timestamp.astimezone(timezone.utc)
             age = (now - timestamp).total_seconds()
+
             if age < -60 or age > CANDLE_MAX_AGE_SECONDS:
                 continue
+
             if candle.high < max(candle.open, candle.close, candle.low) or candle.low > min(candle.open, candle.close, candle.high):
                 continue
+
             normalized.append({
                 "time_utc": timestamp,
                 "open": candle.open,
@@ -300,8 +329,27 @@ def receive_candles(payload: CandleBatch, authorization: str | None = Header(def
                 "low": candle.low,
                 "close": candle.close,
             })
+
         normalized.sort(key=lambda c: c["time_utc"])
+
         if len(normalized) >= 50:
-            latest_candles.setdefault(series.symbol, {})[series.timeframe] = normalized[-300:]
-            accepted += 1
-    return {"accepted_series": accepted, "order_execution_enabled": False, "time_utc": now}
+            accepted_items.append({
+                "symbol": series.symbol,
+                "timeframe": series.timeframe,
+                "candles": normalized[-300:],
+            })
+
+    if accepted_items and not save_candle_batch(accepted_items):
+        raise HTTPException(
+            status_code=503,
+            detail="Candle persistence unavailable; batch was not accepted",
+        )
+
+    for item in accepted_items:
+        latest_candles.setdefault(item["symbol"], {})[item["timeframe"]] = item["candles"]
+
+    return {
+        "accepted_series": len(accepted_items),
+        "order_execution_enabled": False,
+        "time_utc": now,
+    }
