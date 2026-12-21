@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAccessContext } from "@/lib/access";
+import { getAccessContext, isSameOriginRequest } from "@/lib/access";
 
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
+  if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   const { supabase, user, isAdmin } = await getAccessContext();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!isAdmin) return NextResponse.json({ error: "Administrator access required." }, { status: 403 });
