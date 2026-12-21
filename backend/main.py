@@ -19,12 +19,18 @@ app = FastAPI(
     description="Demo-only read-only XM market data and strategy monitoring. No order execution.",
 )
 
+WEB_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("WEB_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=WEB_ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET"],
-    allow_headers=["*"],
+    allow_headers=["X-Web-Api-Token"],
 )
 
 QUOTE_MAX_AGE_SECONDS = 90
@@ -89,6 +95,16 @@ def authorize_bridge(authorization: str | None):
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 
+
+
+def authorize_web_api(supplied: str | None):
+    expected = os.getenv("WEB_API_TOKEN", "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="Subscriber API access is not configured")
+    if not supplied or not secrets.compare_digest(supplied.strip(), expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
 def ema(values: list[float], period: int) -> float:
     multiplier = 2 / (period + 1)
     result = sum(values[:period]) / period
@@ -144,7 +160,8 @@ def health():
 
 
 @app.get("/api/markets", response_model=list[MarketStatus])
-def markets():
+def markets(x_web_api_token: str | None = Header(default=None)):
+    authorize_web_api(x_web_api_token)
     now = datetime.now(timezone.utc)
     results = []
     for symbol in SYMBOLS:
@@ -167,7 +184,8 @@ def markets():
     return results
 
 @app.get("/api/signals")
-def signals():
+def signals(x_web_api_token: str | None = Header(default=None)):
+    authorize_web_api(x_web_api_token)
     now = datetime.now(timezone.utc)
     output = []
     for symbol in SYMBOLS:
@@ -228,7 +246,8 @@ def signals():
 
 
 @app.get("/api/chart/{symbol}")
-def chart_data(symbol: str, timeframe: str = "M15"):
+def chart_data(symbol: str, timeframe: str = "M15", x_web_api_token: str | None = Header(default=None)):
+    authorize_web_api(x_web_api_token)
     if symbol not in SYMBOLS:
         raise HTTPException(status_code=404, detail="Unknown instrument")
     if timeframe not in TIMEFRAME_MAX_AGE:
