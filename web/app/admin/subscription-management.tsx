@@ -4,7 +4,7 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type Settings = { monthly_price: number | null; currency: string | null; payment_instructions: string | null };
-type Submission = { id: string; user_id: string; payment_reference: string; payment_note: string | null; submitted_at: string };
+type Submission = { id: string; user_id: string; payment_reference: string; payment_note: string | null; monthly_price: number; currency: string; submitted_at: string };
 
 export default function SubscriptionManagement({ settings, submissions }: { settings: Settings | null; submissions: Submission[] }) {
   const router = useRouter();
@@ -74,7 +74,7 @@ export default function SubscriptionManagement({ settings, submissions }: { sett
         <p>Verify each payment independently using your bank or payment provider before approving. Approval activates one calendar month or extends a currently active subscription.</p>
         {submissions.length ? submissions.map((item) => (
           <div key={item.id} style={{ borderTop: "1px solid rgba(255,255,255,.12)", padding: "14px 0" }}>
-            <p><b>Reference:</b> {item.payment_reference}</p>
+            <p><b>Reference:</b> {item.payment_reference}</p>\n            <p><b>Submitted price:</b> {item.currency} {Number(item.monthly_price).toFixed(2)} / month</p>
             <p><b>User ID:</b> {item.user_id}</p>
             {item.payment_note ? <p><b>Note:</b> {item.payment_note}</p> : null}
             <p><small>Submitted: {new Date(item.submitted_at).toLocaleString()}</small></p>
