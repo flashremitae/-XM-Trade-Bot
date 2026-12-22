@@ -18,7 +18,7 @@ This phase introduces a durable, idempotent execution-intent queue and a narrow 
 
 1. Review and merge this PR.
 2. Apply the migration through the project's normal migration workflow.
-3. Configure `MT5_EXECUTOR_TOKEN` as a new secret on the API host and Windows PC. Do not reuse the read-only bridge token.
+3. Configure `MT5_EXECUTOR_TOKEN` and a separate `MT5_EXECUTOR_SIGNING_SECRET` (at least 32 random characters) on the API host and Windows PC. Do not reuse the read-only bridge token.
 4. Keep `DEMO_EXECUTOR_ENABLED=false` until the deployment and claim/ack tests are complete.
 5. Run the Windows worker with `EXECUTOR_DRY_RUN=true` and confirm it never submits orders.
 
