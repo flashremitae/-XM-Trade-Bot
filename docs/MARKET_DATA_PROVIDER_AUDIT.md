@@ -34,7 +34,7 @@ The report is local output and is not uploaded anywhere.
 - At least 60 closed candles per interval (the current forming candle is excluded).
 - Quote freshness (maximum age 120 seconds at audit start).
 - Candle freshness (maximum age is the greater of 5 minutes or 3 times the interval).
-- Timestamp ordering, duplicate timestamps, basic OHLC consistency, and unusually large timestamp gaps.
+- Source candle ordering detection (newest-first or oldest-first), normalization to oldest-first, duplicate timestamps, basic OHLC consistency, and unusually large timestamp gaps. The currently forming candle is excluded from completed-candle checks.
 - Every configured candidate alias is tested; the selected candidate ranks freshness/history but is not a confirmed XM contract mapping.
 - A starter sample of major forex pairs: EURUSD, GBPUSD, USDJPY, USDCHF,
   AUDUSD, USDCAD and NZDUSD.
@@ -63,6 +63,8 @@ The public API documentation currently lists these candle intervals:
 M1, M5, M15, M30, H1, H4 and D1. It does not document M3, H2 or H8. Do not
 silently synthesize those intervals until the source data and aggregation
 method are validated.
+
+The OHLC endpoint may return bars newest-first. The audit detects the returned order and sorts completed bars oldest-first before checking the latest timestamp, freshness, chronological integrity, and gaps. The currently forming bar (`isOpen=true`) is excluded from completed-candle calculations.
 
 The provider documents rolling candle windows rather than an unlimited archive.
 The strategy must verify that enough completed candles are available for each
