@@ -46,6 +46,44 @@ class TelegramSignalTests(unittest.TestCase):
                 with patch.dict(os.environ, {"TELEGRAM_CHANNEL_ID": ""}):
                     self.assertFalse(telegram_bot._broadcast("test", "scalping"))
 
+    def test_guardian_alert_is_sent_only_to_owner(self):
+        with patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": "test-token", "TELEGRAM_OWNER_ID": "123456"}):
+            with patch.object(telegram_bot, "_send_message") as send:
+                self.assertTrue(telegram_bot.send_guardian_alert(
+                    status="breached",
+                    equity=1000.0,
+                    floating_loss=50.0,
+                    threshold=50.0,
+                    remaining=0.0,
+                ))
+        send.assert_called_once()
+        args = send.call_args.args
+        self.assertEqual(args[0], "123456")
+        self.assertIn("LIMIT REACHED", args[1])
+        self.assertIn("no positions were closed or modified", args[1])
+
+    def test_guardian_recovery_alert_is_sent_only_to_owner(self):
+        with patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": "test-token", "TELEGRAM_OWNER_ID": "123456"}):
+            with patch.object(telegram_bot, "_send_message") as send:
+                telegram_bot.send_guardian_alert(
+                    status="recovered",
+                    equity=1000.0,
+                    floating_loss=30.0,
+                    threshold=50.0,
+                    remaining=20.0,
+                )
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[0], "123456")
+        self.assertIn("RECOVERY", send.call_args.args[1])
+
+    def test_guardian_alert_requires_owner_and_token(self):
+        with patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": "", "TELEGRAM_OWNER_ID": ""}):
+            with self.assertRaises(RuntimeError):
+                telegram_bot.send_guardian_alert(
+                    status="breached", equity=1000.0, floating_loss=50.0,
+                    threshold=50.0, remaining=0.0,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
