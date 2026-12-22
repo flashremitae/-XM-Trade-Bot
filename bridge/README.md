@@ -1,11 +1,11 @@
 # XM MT5 read-only market-data bridge
 
-The current full-market bridge is `windows_mt5_bridge.py` in the repository root. The older `bridge/mt5_readonly_bridge.py` is retained for reference and is not the full ten-instrument feed.
+The current full-market bridge is `windows_mt5_bridge.py` in the repository root. The older `bridge/mt5_readonly_bridge.py` is retained for reference and is not the active full-instrument feed.
 
 ## What the current bridge sends
 
 - XM demo quotes (bid/ask) for GOLD, SILVER, BTCUSD, ETHUSD, GER40Cash, US100Cash and US30Cash.
-- Completed OHLC candles for M1, M3, M5, M15, M30, H1, H2, H4, H8 and D1.
+- Completed OHLC candles for M15 and H1 chart/signal timeframes, plus D1 internally for previous-day pivot calculations.
 - The still-forming MT5 candle is deliberately excluded so automated setups use completed bars only.
 - Read-only market data only. It contains no order placement, modification or close calls.
 
