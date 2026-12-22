@@ -383,7 +383,7 @@ async def _monitor_loop():
             if _last_snapshot:
                 if health.get("mt5_connected") != _last_snapshot.get("mt5_connected"):
                     state = "connected" if health.get("mt5_connected") else "disconnected"
-                    _broadcast(f"XM MT5 demo feed {state.upper()}.", "system")
+                    _broadcast("Signals Service has been successfully connected." if state == "connected" else "Signals Service has been paused. The central MT5 bridge is disconnected or its market data is stale. New signals are temporarily paused.", "system")
                 market_by_symbol = {item.get("symbol"): item for item in markets}
                 for signal in signals:
                     mode = str(signal.get("mode") or signal.get("strategy_type") or "").upper()
