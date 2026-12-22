@@ -22,7 +22,7 @@ type ChartData = {
 type Signal = { symbol: string; status: string; direction?: string; timeframe?: string; entry?: number; stop_loss?: number; take_profits?: number[]; risk_reward?: number[] };
 
 function PriceChart({ data, signal }: { data: ChartData | null; signal?: Signal }) {
-  const width = 1100, height = 470, left = 14, right = 190, top = 18, bottom = 28;
+  const width = 1100, height = 520, left = 18, right = 190, top = 24, bottom = 54;
   const candles = data?.candles ?? [];
   if (!candles.length) return <div className="xmChartEmpty">{data?.reason ?? "Waiting for verified XM MT5 candles for this timeframe."}</div>;
   const visible = candles.slice(-110);
@@ -41,11 +41,19 @@ function PriceChart({ data, signal }: { data: ChartData | null; signal?: Signal 
   const lo = min-pad, hi=max+pad;
   const x = (i:number) => left + i*(width-left-right)/Math.max(1,visible.length-1);
   const y = (v:number) => top+(hi-v)*(height-top-bottom)/(hi-lo);
-  const bodyW = Math.max(2, Math.min(8, (width-left-right)/visible.length*0.62));
-  return <div className="xmChartScroll"><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Verified XM MT5 candlestick chart with automatic trade overlays">
-    {[0,1,2,3,4].map(i => { const value=hi-(hi-lo)*i/4; return <g key={i}><line x1={left} x2={width-right+4} y1={y(value)} y2={y(value)} stroke="#24344d" strokeDasharray="3 5"/><text x={width-right+10} y={y(value)+4} fill="#9eacc0" fontSize="12">{value.toFixed(2)}</text></g>; })}
+  const bodyW = Math.max(3, Math.min(9, (width-left-right)/visible.length*0.68));
+  const labelPositions = levels.map((level, index) => ({ index, y: y(level.price) })).sort((a,b) => a.y-b.y);
+  let previousLabelY = top - 16;
+  for (const label of labelPositions) { label.y = Math.max(label.y, previousLabelY + 16); previousLabelY = label.y; }
+  const labelYByIndex = new Map(labelPositions.map(item => [item.index, item.y]));
+  const timeTicks = [0, Math.floor((visible.length-1)/4), Math.floor((visible.length-1)/2), Math.floor(3*(visible.length-1)/4), visible.length-1];
+  const formatTime = (value:string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? "" : date.toLocaleString([], { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" }); };
+  return <div className="xmChartScroll"><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Verified XM MT5 candlestick chart with price scale, time axis and separated trade overlays">
+    <text x={left} y={14} fill="#a9bdd4" fontSize="11" fontWeight="700">PRICE (XM MT5)</text>
+    {[0,1,2,3,4].map(i => { const value=hi-(hi-lo)*i/4; return <g key={i}><line x1={left} x2={width-right+4} y1={y(value)} y2={y(value)} stroke="#30445e" strokeDasharray="3 5"/><text x={width-right+10} y={y(value)+4} fill="#d0dced" fontSize="13" fontWeight="600">{value.toFixed(2)}</text></g>; })}
     {visible.map((c,i) => {const rising=c.close>=c.open;const xx=x(i);return <g key={c.time_utc}><line x1={xx} x2={xx} y1={y(c.high)} y2={y(c.low)} stroke={rising?"#24c78a":"#f16b76"} strokeWidth="1.5"/><rect x={xx-bodyW/2} y={Math.min(y(c.open),y(c.close))} width={bodyW} height={Math.max(1,Math.abs(y(c.open)-y(c.close)))} fill={rising?"#24c78a":"#f16b76"}/></g>;})}
-    {levels.map((l,i)=><g key={l.name}><line x1={left} x2={width-right+4} y1={y(l.price)} y2={y(l.price)} stroke={l.kind==="trade"?"#f5b94c":l.kind==="fib"?"#9a8cff":"#6c91ad"} strokeWidth={l.kind==="trade"?2:1} strokeDasharray={l.kind==="pivot"?"2 5":"6 4"}/><text x={width-right+80} y={y(l.price)+4} fill={l.kind==="trade"?"#f5b94c":l.kind==="fib"?"#b9aaff":"#9dbbd0"} fontSize="11">{l.name}</text></g>)}
+    {levels.map((l,i)=><g key={l.name}><line x1={left} x2={width-right+4} y1={y(l.price)} y2={y(l.price)} stroke={l.kind==="trade"?"#f5b94c":l.kind==="fib"?"#a99aff":"#80a9c8"} strokeWidth={l.kind==="trade"?2:1.2} strokeDasharray={l.kind==="pivot"?"2 5":"6 4"}/><text x={width-right+80} y={(labelYByIndex.get(i) ?? y(l.price))+4} fill={l.kind==="trade"?"#ffd17a":l.kind==="fib"?"#c9beff":"#b8d5eb"} fontSize="12" fontWeight="700">{l.name}</text></g>)}
+    {timeTicks.map((index,i)=><g key={`${index}-${i}`}><line x1={x(index)} x2={x(index)} y1={height-bottom+2} y2={height-bottom+7} stroke="#7890aa"/><text x={x(index)} y={height-18} fill="#b4c4d7" fontSize="11" textAnchor={i===0?"start":i===timeTicks.length-1?"end":"middle"}>{formatTime(visible[index].time_utc)}</text></g>)}
   </svg></div>;
 }
 
