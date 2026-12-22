@@ -261,7 +261,7 @@ def signals(x_web_api_token: str | None = Header(default=None)):
                 "take_profits": [], "risk_reward": [],
                 "retest_confirmed": False, "retest_reaction_confirmed": False,
                 "telegram_eligible": False, "order_execution_enabled": False,
-            }}
+            }
             if len(candles) < 60:
                 item["reason"] = "At least 60 completed candles are required for this timeframe."
                 output.append(item)
