@@ -30,7 +30,7 @@ create index if not exists execution_intents_signal_idx
     on public.execution_intents (signal_id);
 
 alter table public.execution_intents enable row level security;
-revoke all on table public.execution_intents from anon, authenticated;
+revoke all on table public.execution_intents from public, anon, authenticated;
 grant all on table public.execution_intents to service_role;
 
 create or replace function public.enqueue_execution_intent(
@@ -74,6 +74,13 @@ begin
     from public.execution_intents
     where idempotency_key = p_idempotency_key;
 
+    if v_row.symbol <> p_symbol
+       or v_row.direction <> p_direction
+       or v_row.signal_id is distinct from p_signal_id
+       or v_row.payload <> p_payload then
+        raise exception 'Idempotency key was already used for a different intent';
+    end if;
+
     return to_jsonb(v_row);
 end;
 $$;
@@ -103,8 +110,8 @@ begin
     where expires_at > now()
       and (status = 'queued' or (status = 'claimed' and lease_until < now()))
     order by created_at
-    for update skip locked
-    limit 1;
+    limit 1
+    for update skip locked;
 
     if v_id is null then
         return null;
