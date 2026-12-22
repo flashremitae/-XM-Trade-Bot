@@ -32,6 +32,10 @@ The report is local output and is not uploaded anywhere.
 - Latest quote availability using the provider's strict non-stale quote option.
 - Candle history for M1, M5, M15, M30, H1, H4 and D1.
 - At least 60 closed candles per interval (the current forming candle is excluded).
+- Quote freshness (maximum age 120 seconds at audit start).
+- Candle freshness (maximum age is the greater of 5 minutes or 3 times the interval).
+- Timestamp ordering, duplicate timestamps, basic OHLC consistency, and unusually large timestamp gaps.
+- Every configured candidate alias is tested; the selected candidate ranks freshness/history but is not a confirmed XM contract mapping.
 - A starter sample of major forex pairs: EURUSD, GBPUSD, USDJPY, USDCHF,
   AUDUSD, USDCAD and NZDUSD.
 
@@ -65,6 +69,8 @@ The strategy must verify that enough completed candles are available for each
 indicator and timeframe; the script flags intervals with fewer than 60 closed
 bars as unavailable for this test.
 
+Freshness thresholds are conservative screening rules, not exchange-session calendars. Weekend closures, holidays, and instrument-specific trading sessions can create legitimate gaps; review gap counts in context rather than treating every gap as a defect.
+
 The catalogue contains more instruments than are quoting live at any one time.
 A market being closed or temporarily unquoted must be reported as unavailable
 or stale, not as a valid live price.
@@ -87,8 +93,8 @@ or stale, not as a valid live price.
 
 1. All ten current instruments have a verified provider symbol or a documented
    coverage gap.
-2. Each required timeframe has sufficient closed candle history and acceptable
-   freshness.
+2. Each required timeframe has sufficient closed candle history, acceptable
+   freshness, valid OHLC structure, chronological timestamps, and reviewed gaps.
 3. The provider's live bid/ask and mid-price differences are measured against
    XM during overlapping market sessions.
 4. Session hours, holidays, spread behaviour and stale-feed handling are tested.
