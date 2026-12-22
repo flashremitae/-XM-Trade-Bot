@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from backend.telegram_bot import start_telegram_tasks, stop_telegram_tasks
-from backend.strategy import fibonacci_trade_plan
+from backend.strategy import confirm_fibonacci_retest, fibonacci_trade_plan
 from backend.supabase_storage import load_candles, save_candle_batch
 from backend.biquote_market_data import fetch_biquote_chart
 from backend.executor_auth import sign_executor_command
@@ -252,12 +252,16 @@ def signals(x_web_api_token: str | None = Header(default=None)):
         for timeframe in ("M15", "H1"):
             max_age = TIMEFRAME_MAX_AGE[timeframe]
             candles = frames.get(timeframe, [])
+            mode = "SCALPING" if timeframe == "M15" else "POSITIONAL"
             item = {
-                "symbol": symbol, "timeframe": timeframe, "status": "NO_TRADE",
+                "symbol": symbol, "timeframe": timeframe, "mode": mode,
+                "strategy_type": mode, "status": "NO_TRADE",
                 "direction": None, "reason": "Waiting for sufficient fresh XM MT5 candles.",
                 "trend": "UNKNOWN", "entry": None, "stop_loss": None,
-                "take_profits": [], "risk_reward": [], "order_execution_enabled": False,
-            }
+                "take_profits": [], "risk_reward": [],
+                "retest_confirmed": False, "retest_reaction_confirmed": False,
+                "telegram_eligible": False, "order_execution_enabled": False,
+            }}
             if len(candles) < 60:
                 item["reason"] = "At least 60 completed candles are required for this timeframe."
                 output.append(item)
@@ -286,12 +290,21 @@ def signals(x_web_api_token: str | None = Header(default=None)):
                 fib = fibonacci_trade_plan(candles, direction)
                 item["fibonacci"] = fib
                 if fib.get("valid"):
+                    retest = confirm_fibonacci_retest(candles, fib, direction)
                     item.update(
-                        status="CONFIRMED_BUY_SETUP" if direction == "BUY" else "CONFIRMED_SELL_SETUP",
                         direction=direction, entry=fib["entry"], stop_loss=fib["stop_loss"],
                         take_profits=fib["take_profits"], risk_reward=fib["risk_reward"],
-                        reason="Timeframe EMA20/EMA50 trend, EMA20 pullback cross, RSI14 and Fibonacci confirmation.",
+                        retest_confirmed=bool(retest.get("confirmed")),
+                        retest_reaction_confirmed=bool(retest.get("confirmed") and retest.get("reaction_confirmed")),
+                        reason="EMA20/EMA50 trend, EMA20 pullback cross, RSI14 and Fibonacci setup. " + retest["reason"],
                     )
+                    if retest.get("confirmed"):
+                        item.update(
+                            status="CONFIRMED_BUY_SETUP" if direction == "BUY" else "CONFIRMED_SELL_SETUP",
+                            telegram_eligible=True,
+                        )
+                    else:
+                        item.update(status="WAIT", telegram_eligible=False)
                 else:
                     item.update(status="WAIT", reason="Directional confirmation found, but Fibonacci entry validation is not satisfied.")
             else:
