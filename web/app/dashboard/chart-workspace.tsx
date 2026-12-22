@@ -6,14 +6,10 @@ const instruments = [
   { symbol: "GOLD", name: "Gold" }, { symbol: "SILVER", name: "Silver" },
   { symbol: "BTCUSD", name: "Bitcoin / USD" }, { symbol: "ETHUSD", name: "Ethereum / USD" },
   { symbol: "GER40Cash", name: "Germany 40" }, { symbol: "US100Cash", name: "US 100" },
-  { symbol: "US30Cash", name: "Wall Street 30" }, { symbol: "US500Cash", name: "US 500" },
-  { symbol: "NETH25Cash", name: "Netherlands 25" }, { symbol: "OILCash", name: "WTI Oil" },
+  { symbol: "US30Cash", name: "Wall Street 30" },
 ];
 const timeframes = [
-  { label: "1m", value: "M1" }, { label: "3m", value: "M3" }, { label: "5m", value: "M5" },
-  { label: "15m", value: "M15" }, { label: "30m", value: "M30" }, { label: "1H", value: "H1" },
-  { label: "2H", value: "H2" }, { label: "4H", value: "H4" }, { label: "8H", value: "H8" },
-  { label: "1D", value: "D1" },
+  { label: "15m", value: "M15" }, { label: "1H", value: "H1" },
 ];
 type Candle = { time_utc: string; open: number; high: number; low: number; close: number };
 type ChartData = {
