@@ -77,7 +77,15 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sym
   }
 
   if (backendPayload && typeof backendPayload === "object") {
-    return NextResponse.json(backendPayload, {
+    const payload = backendPayload as Record<string, unknown>;
+    const hasCandles = Array.isArray(payload.candles) && payload.candles.length > 0;
+    const isHistoricalAdminData = includeHistory && payload.status === "HISTORICAL_DATA";
+    const safePayload = isHistoricalAdminData
+      ? payload
+      : hasCandles
+        ? referenceOnly(payload)
+        : { ...payload, status: "DATA_UNAVAILABLE", trend: "UNKNOWN", pivots: null, fibonacci: null, signals_enabled_for_source: false };
+    return NextResponse.json(safePayload, {
       status: backendStatus >= 400 ? backendStatus : 200,
       headers: { "Cache-Control": "no-store" },
     });
