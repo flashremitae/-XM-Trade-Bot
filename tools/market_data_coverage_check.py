@@ -29,7 +29,12 @@ from urllib.request import Request, urlopen
 
 DEFAULT_BASE_URL = "https://biquote.io"
 TIMEOUT_SECONDS = 12
-USER_AGENT = "XM-Trade-Bot-read-only-market-data-audit/1.0"
+USER_AGENT = "XM-Trade-Bot-read-only-market-data-audit/1.1"
+QUOTE_MAX_AGE_SECONDS = 120
+INTERVAL_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400}
+CANDLE_AGE_MULTIPLIER = 3
+CANDLE_AGE_FLOOR_SECONDS = 300
+FUTURE_TIMESTAMP_TOLERANCE_SECONDS = 60
 
 # These are hypotheses to test, not asserted XM/provider equivalences.
 INSTRUMENTS = {
@@ -105,76 +110,138 @@ def extract_bars(payload):
     return []
 
 
-def check_quote(base_url, symbol):
+def parse_timestamp(value):
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def age_seconds(value, now):
+    parsed = parse_timestamp(value)
+    return None if parsed is None else round((now - parsed).total_seconds(), 1)
+
+
+def check_quote(base_url, symbol, now):
     result = get_json(f"{base_url}/api/{symbol}?allowStale=false")
     item = first_dict(result.get("data"))
-    bid = item.get("bid")
-    ask = item.get("ask")
-    mid = item.get("mid")
+    bid, ask, mid = item.get("bid"), item.get("ask"), item.get("mid")
     timestamp = item.get("timestamp") or item.get("time") or item.get("timeUtc")
-    valid = result["ok"] and (mid is not None or (bid is not None and ask is not None))
+    age = age_seconds(timestamp, now)
+    price_ok = mid is not None or (bid is not None and ask is not None)
+    fresh = age is not None and -FUTURE_TIMESTAMP_TOLERANCE_SECONDS <= age <= QUOTE_MAX_AGE_SECONDS
     return {
-        "available": bool(valid),
+        "available": bool(result["ok"] and price_ok),
+        "fresh": bool(result["ok"] and price_ok and fresh),
+        "age_seconds": age,
+        "max_age_seconds": QUOTE_MAX_AGE_SECONDS,
         "http_status": result["http_status"],
         "elapsed_ms": result["elapsed_ms"],
         "bid_present": bid is not None,
         "ask_present": ask is not None,
         "mid_present": mid is not None,
         "timestamp": timestamp,
-        "error": None if valid else result["error"],
-    }
-
-
-def check_candles(base_url, symbol, interval):
-    query = urlencode({"interval": interval, "limit": 120})
-    result = get_json(f"{base_url}/api/{symbol}/ohlc?{query}")
-    bars = extract_bars(result.get("data"))
-    closed_bars = [bar for bar in bars if isinstance(bar, dict) and not bar.get("isOpen", False)]
-    valid = result["ok"] and len(closed_bars) >= 60
-    return {
-        "available": bool(valid),
-        "http_status": result["http_status"],
-        "bar_count": len(bars),
-        "closed_bar_count": len(closed_bars),
-        "latest_bar_time": (closed_bars[-1].get("openTime") if closed_bars else None),
         "error": None if result["ok"] else result["error"],
     }
 
 
-def check_symbol(base_url, internal_symbol, candidates):
+def check_candles(base_url, symbol, interval, now):
+    query = urlencode({"interval": interval, "limit": 120})
+    result = get_json(f"{base_url}/api/{symbol}/ohlc?{query}")
+    bars = extract_bars(result.get("data"))
+    closed = [bar for bar in bars if isinstance(bar, dict) and not bar.get("isOpen", False)]
+    parsed_times = [parse_timestamp(bar.get("openTime")) for bar in closed]
+    all_times_valid = all(t is not None for t in parsed_times)
+    ordered = all_times_valid and all(parsed_times[i] < parsed_times[i + 1] for i in range(len(parsed_times) - 1))
+    duplicate_count = len(parsed_times) - len(set(t for t in parsed_times if t is not None))
+
+    invalid_ohlc = 0
+    for bar in closed:
+        try:
+            o, h, low, c = (float(bar[k]) for k in ("open", "high", "low", "close"))
+            if not all(x == x and abs(x) != float("inf") for x in (o, h, low, c)):
+                raise ValueError("non-finite")
+            if h < max(o, c, low) or low > min(o, c, h):
+                raise ValueError("inconsistent")
+        except (KeyError, TypeError, ValueError):
+            invalid_ohlc += 1
+
+    latest = closed[-1].get("openTime") if closed else None
+    age = age_seconds(latest, now)
+    max_age = max(CANDLE_AGE_FLOOR_SECONDS, INTERVAL_SECONDS[interval] * CANDLE_AGE_MULTIPLIER)
+    fresh = age is not None and -FUTURE_TIMESTAMP_TOLERANCE_SECONDS <= age <= max_age
+
+    gaps = []
+    valid_times = [t for t in parsed_times if t is not None]
+    for left, right in zip(valid_times, valid_times[1:]):
+        seconds = (right - left).total_seconds()
+        if seconds > INTERVAL_SECONDS[interval] * 1.5:
+            gaps.append(seconds)
+
+    integrity_ok = ordered and duplicate_count == 0 and invalid_ohlc == 0
+    return {
+        "available": bool(result["ok"] and len(closed) >= 60),
+        "fresh": bool(result["ok"] and fresh),
+        "age_seconds": age,
+        "max_age_seconds": max_age,
+        "freshness_status": "fresh" if fresh else "stale_or_unknown",
+        "http_status": result["http_status"],
+        "bar_count": len(bars),
+        "closed_bar_count": len(closed),
+        "latest_bar_time": latest,
+        "chronological_order_ok": ordered,
+        "duplicate_timestamp_count": duplicate_count,
+        "invalid_ohlc_count": invalid_ohlc,
+        "integrity_ok": integrity_ok,
+        "large_gap_count": len(gaps),
+        "largest_gap_seconds": round(max(gaps), 1) if gaps else 0,
+        "error": None if result["ok"] else result["error"],
+    }
+
+
+def check_symbol(base_url, internal_symbol, candidates, now):
     candidate_results = []
     for candidate in candidates:
-        quote = check_quote(base_url, candidate)
-        # A stale/closed-market quote is not treated as live. Candle history is
-        # still tested independently so closed markets can retain chart history.
-        candle_tests = {
-            interval: check_candles(base_url, candidate, interval)
+        quote = check_quote(base_url, candidate, now)
+        candles = {
+            interval: check_candles(base_url, candidate, interval, now)
             for interval in PROVIDER_INTERVALS
         }
         candidate_results.append({
             "provider_symbol": candidate,
             "quote": quote,
-            "candles": candle_tests,
+            "candles": candles,
         })
-        if quote["available"] or any(x["available"] for x in candle_tests.values()):
-            break
-    chosen = candidate_results[-1]
+
+    def score(item):
+        return (
+            int(item["quote"]["fresh"]),
+            sum(int(c["fresh"] and c["integrity_ok"]) for c in item["candles"].values()),
+            sum(int(c["available"]) for c in item["candles"].values()),
+        )
+
+    chosen = max(candidate_results, key=score)
     return {
         "xm_internal_symbol": internal_symbol,
         "candidates_tested": candidate_results,
         "candidate_with_most_data": chosen["provider_symbol"],
         "mapping_confirmed": False,
-        "note": "Name/data availability is not proof of XM contract equivalence.",
+        "note": "All aliases tested; selection ranks freshness/history only and does not prove XM contract equivalence.",
     }
 
 
-def check_forex_sample(base_url):
+def check_forex_sample(base_url, now):
     results = {}
     for symbol in FOREX_SAMPLE:
         results[symbol] = {
-            "quote": check_quote(base_url, symbol),
+            "quote": check_quote(base_url, symbol, now),
             "candles": {
-                interval: check_candles(base_url, symbol, interval)
+                interval: check_candles(base_url, symbol, interval, now)
                 for interval in PROVIDER_INTERVALS
             },
         }
@@ -189,8 +256,10 @@ def main():
     args = parser.parse_args()
     base_url = args.base_url.rstrip("/")
 
+    run_started = datetime.now(timezone.utc)
     report = {
-        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "generated_at_utc": run_started.isoformat(),
+        "freshness_policy": {"quote_max_age_seconds": QUOTE_MAX_AGE_SECONDS, "candle_max_age": "max(300 seconds, 3 x interval)", "future_timestamp_tolerance_seconds": FUTURE_TIMESTAMP_TOLERANCE_SECONDS},
         "provider": "BiQuote",
         "base_url": base_url,
         "read_only": True,
@@ -206,7 +275,7 @@ def main():
     print("No XM account, trading backend, database, or order endpoint is accessed.\n")
 
     for internal_symbol, candidates in INSTRUMENTS.items():
-        result = check_symbol(base_url, internal_symbol, candidates)
+        result = check_symbol(base_url, internal_symbol, candidates, run_started)
         report["existing_instruments"][internal_symbol] = result
         best = result["candidates_tested"][-1]
         quote_ok = best["quote"]["available"]
@@ -215,7 +284,7 @@ def main():
 
     if not args.skip_forex_sample:
         print("\nFuture forex major-pair sample:")
-        report["future_forex_major_sample"] = check_forex_sample(base_url)
+        report["future_forex_major_sample"] = check_forex_sample(base_url, run_started)
         for symbol, data in report["future_forex_major_sample"].items():
             frames = [tf for tf, item in data["candles"].items() if item["available"]]
             print(f"{symbol:12} quote={'YES' if data['quote']['available'] else 'NO ':3} candles={','.join(frames) if frames else 'NONE'}")
