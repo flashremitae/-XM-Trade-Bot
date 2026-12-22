@@ -28,6 +28,6 @@ jobs:
           pip install -r backend/requirements.txt
           pip install pytest
       - name: Compile backend and Windows MT5 scripts
-        run: python -m compileall -q backend && python -m py_compile windows_mt5_bridge.py windows_mt5_manual_sl_guard.py
+        run: python -m compileall -q backend && python -m py_compile windows_mt5_bridge.py windows_mt5_manual_sl_guard.py windows_mt5_execution_worker.py
       - name: Run complete backend test suite
         run: python -m pytest backend -q
