@@ -83,7 +83,7 @@ class CandleSeries(BaseModel):
 class CandleBatch(BaseModel):
     environment: Literal["demo"]
     broker_server: str
-    series: list[CandleSeries] = Field(min_length=1, max_length=21)
+    series: list[CandleSeries] = Field(min_length=1, max_length=35)
 
 
 def authorize_bridge(authorization: str | None):

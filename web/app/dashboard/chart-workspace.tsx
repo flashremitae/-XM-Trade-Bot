@@ -18,7 +18,7 @@ type ChartData = {
   pivots?: Record<string, number> | null;
   fibonacci?: { direction?: string; retracements?: Record<string, number>; entry_zone?: {low:number;high:number}; stop_loss?:number; take_profits?:number[] } | null;
 };
-type Signal = { symbol: string; status: string; direction?: string; timeframe?: string; entry?: number; stop_loss?: number; take_profits?: number[]; risk_reward?: number[] };
+type Signal = { symbol: string; status: string; trend?: string; direction?: string; timeframe?: string; entry?: number; stop_loss?: number; take_profits?: number[]; risk_reward?: number[] };
 
 function PriceChart({ data, signal }: { data: ChartData | null; signal?: Signal }) {
   const width = 1100, height = 470, left = 14, right = 110, top = 18, bottom = 28;
