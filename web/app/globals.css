@@ -23,3 +23,18 @@
 .xmOverlayLegend{display:flex;flex-wrap:wrap;gap:14px;padding:12px 2px;color:#aebed1;font-size:11px}
 .xmUpdated{padding:10px 0;color:#8498b1;font-size:11px}
 @media(max-width:760px){.xmMarketPrice{font-size:11px}.xmChartMeta{font-size:10px}.xmOverlayLegend{gap:8px}}
+
+
+/* Readability improvements for the XM price chart */
+.xmChartFrame{background:linear-gradient(180deg,#0a192b 0%,#071321 100%)}
+.xmChartMeta{font-size:12px;letter-spacing:.06em;padding:14px 16px;border-bottom:1px solid #20364f}
+.xmChartScroll{padding:8px 8px 2px}
+.xmChartScroll svg{min-width:820px}
+.xmOverlayLegend{font-size:12px;gap:18px;padding-top:15px}
+.xmUpdated{font-size:12px}
+@media(max-width:760px){
+  .xmChartScroll svg{min-width:820px}
+  .xmChartMeta{font-size:10px;line-height:1.5}
+  .xmOverlayLegend{font-size:10px;gap:10px}
+  .xmChartEmpty{min-height:220px;font-size:13px;line-height:1.6}
+}
