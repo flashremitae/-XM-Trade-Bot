@@ -13,6 +13,11 @@ from backend.telegram_bot import start_telegram_tasks, stop_telegram_tasks
 from backend.strategy import fibonacci_trade_plan
 from backend.supabase_storage import load_candles, save_candle_batch
 from backend.biquote_market_data import fetch_biquote_chart
+from backend.execution_queue import (
+    acknowledge_execution_intent,
+    claim_execution_intent,
+)
+
 
 app = FastAPI(
     title="XM Trade Bot API",
@@ -473,4 +478,71 @@ def receive_candles(payload: CandleBatch, authorization: str | None = Header(def
         "accepted_series": len(accepted_items),
         "order_execution_enabled": False,
         "time_utc": now,
+    }
+
+
+
+class ExecutorClaimRequest(BaseModel):
+    worker_id: str = Field(min_length=3, max_length=120)
+
+
+class ExecutorAckRequest(BaseModel):
+    intent_id: str
+    worker_id: str = Field(min_length=3, max_length=120)
+    status: Literal["dry_run", "rejected", "unknown"]
+    result: dict = Field(default_factory=dict)
+
+
+def authorize_executor(authorization: str | None):
+    expected = os.getenv("MT5_EXECUTOR_TOKEN", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="MT5 executor authentication is not configured")
+    supplied = authorization.removeprefix("Bearer ").strip() if authorization else ""
+    if not secrets.compare_digest(supplied, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if os.getenv("DEMO_EXECUTOR_ENABLED", "false").lower() != "true":
+        raise HTTPException(status_code=403, detail="Demo executor queue is disabled")
+    if os.getenv("LIVE_EXECUTION_ENABLED", "false").lower() == "true":
+        raise HTTPException(status_code=403, detail="Live execution is not supported")
+
+
+@app.post("/internal/executor/claim")
+def executor_claim(
+    payload: ExecutorClaimRequest,
+    authorization: str | None = Header(default=None),
+):
+    authorize_executor(authorization)
+    try:
+        intent = claim_execution_intent(payload.worker_id, lease_seconds=30)
+    except Exception as exc:
+        logging.exception("Execution intent claim failed.")
+        raise HTTPException(status_code=503, detail="Execution queue unavailable") from exc
+    return {
+        "intent": intent,
+        "mode": "dry_run_only",
+        "order_submission_enabled": False,
+    }
+
+
+@app.post("/internal/executor/ack")
+def executor_ack(
+    payload: ExecutorAckRequest,
+    authorization: str | None = Header(default=None),
+):
+    authorize_executor(authorization)
+    try:
+        result = acknowledge_execution_intent(
+            payload.intent_id,
+            payload.worker_id,
+            payload.status,
+            payload.result,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid executor acknowledgement") from exc
+    except Exception as exc:
+        logging.exception("Execution intent acknowledgement failed.")
+        raise HTTPException(status_code=409, detail="Intent acknowledgement rejected") from exc
+    return {
+        "intent": result,
+        "order_submission_enabled": False,
     }
