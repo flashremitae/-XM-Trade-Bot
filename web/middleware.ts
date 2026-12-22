@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { SESSION_COOKIE_OPTIONS } from "@/lib/supabase/session";
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -9,6 +10,7 @@ export async function middleware(request: NextRequest) {
   if (!url || !key) return response;
 
   const supabase = createServerClient(url, key, {
+    cookieOptions: SESSION_COOKIE_OPTIONS,
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -21,6 +23,8 @@ export async function middleware(request: NextRequest) {
     },
   });
 
+  // Refresh and validate the session on every request so renewed auth cookies
+  // are returned to the browser before the access token expires.
   await supabase.auth.getUser();
   return response;
 }
