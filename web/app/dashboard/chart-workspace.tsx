@@ -42,9 +42,10 @@ function PriceChart({ data, signal }: { data: ChartData | null; signal?: Signal 
   const y = (v:number) => top+(hi-v)*(height-top-bottom)/(hi-lo);
   const bodyW = Math.max(2, Math.min(8, (width-left-right)/visible.length*0.62));
   return <div className="xmChartScroll"><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Verified XM MT5 candlestick chart with automatic trade overlays">
-    {[0,1,2,3,4].map(i => { const value=hi-(hi-lo)*i/4; return <g key={i}><line x1={left} x2={width-right+4} y1={y(value)} y2={y(value)} stroke="#24344d" strokeDasharray="3 5"/><text x={width-right+10} y={y(value)+4} fill="#9eacc0" fontSize="12">{value.toFixed(2)}</text></g>; })}
-    {visible.map((c,i) => {const rising=c.close>=c.open;const xx=x(i);return <g key={c.time_utc}><line x1={xx} x2={xx} y1={y(c.high)} y2={y(c.low)} stroke={rising?"#24c78a":"#f16b76"} strokeWidth="1.5"/><rect x={xx-bodyW/2} y={Math.min(y(c.open),y(c.close))} width={bodyW} height={Math.max(1,Math.abs(y(c.open)-y(c.close)))} fill={rising?"#24c78a":"#f16b76"}/></g>;})}
-    {levels.map((l,i)=><g key={l.name}><line x1={left} x2={width-right+4} y1={y(l.price)} y2={y(l.price)} stroke={l.kind==="trade"?"#f5b94c":l.kind==="fib"?"#9a8cff":"#6c91ad"} strokeWidth={l.kind==="trade"?2:1} strokeDasharray={l.kind==="pivot"?"2 5":"6 4"}/><text x={width-right+10} y={y(l.price)+4} fill={l.kind==="trade"?"#f5b94c":l.kind==="fib"?"#b9aaff":"#9dbbd0"} fontSize="11">{l.name}</text></g>)}
+    <rect x="0" y="0" width={width} height={height} fill="#ffffff"/>
+    {[0,1,2,3,4].map(i => { const value=hi-(hi-lo)*i/4; return <g key={i}><line x1={left} x2={width-right+4} y1={y(value)} y2={y(value)} stroke="#dce3ea" strokeDasharray="3 5"/><text x={width-right+10} y={y(value)+4} fill="#475569" fontSize="12">{value.toFixed(2)}</text></g>; })}
+    {visible.map((c,i) => {const rising=c.close>=c.open;const xx=x(i);return <g key={c.time_utc}><line x1={xx} x2={xx} y1={y(c.high)} y2={y(c.low)} stroke={rising?"#159b69":"#dc4b58"} strokeWidth="1.5"/><rect x={xx-bodyW/2} y={Math.min(y(c.open),y(c.close))} width={bodyW} height={Math.max(1,Math.abs(y(c.open)-y(c.close)))} fill={rising?"#24c78a":"#f16b76"}/></g>;})}
+    {levels.map((l,i)=><g key={l.name}><line x1={left} x2={width-right+4} y1={y(l.price)} y2={y(l.price)} stroke={l.kind==="trade"?"#b7791f":l.kind==="fib"?"#7658c7":"#66859b"} strokeWidth={l.kind==="trade"?2:1} strokeDasharray={l.kind==="pivot"?"2 5":"6 4"}/><text x={width-right+10} y={y(l.price)+4} fill={l.kind==="trade"?"#94600f":l.kind==="fib"?"#6546b2":"#486174"} fontSize="11">{l.name}</text></g>)}
   </svg></div>;
 }
 
