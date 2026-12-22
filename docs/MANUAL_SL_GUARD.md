@@ -1,14 +1,19 @@
-# Manual MT5 stop-loss guardian
+# MT5 portfolio floating-loss guardian
 
-A separate Windows-only helper for manual positions. It never opens orders and never changes EA-owned positions (non-zero MT5 magic number).
+A separate Windows-only, read-only monitor for the expected XM demo account. It monitors **all open positions** (manual and EA positions) together. It never opens, closes, or modifies any position and does not set or change stop-loss or take-profit levels.
 
-## Safe defaults
-- `MANUAL_SL_GUARD_ENABLED=false`
-- `MANUAL_SL_GUARD_DRY_RUN=true`
-- `MANUAL_SL_GUARD_RISK_PERCENT=0.5`
+## Default settings
+- `MANUAL_SL_GUARD_ENABLED=false` — disabled until explicitly enabled by the user.
+- `MANUAL_SL_GUARD_LOSS_PERCENT=5.0` — maximum aggregate floating-loss alert threshold as a percentage of current account equity.
+- `MANUAL_SL_GUARD_POLL_SECONDS=2`
 - Expected server: `XMGlobalMU-MT5 2`
-- Demo account is checked on every scan.
+- Demo account is checked before monitoring.
 
-The guardian skips positions that already have an SL. For an unprotected manual position it estimates risk from account equity, volume, tick size and tick-value-loss. If broker minimum stop distance, price, or symbol specifications prevent a stop within the risk cap, it raises an alert and does not guess. It checks the request and re-reads the position after a change. Slippage/gaps can still make realized loss exceed the estimate.
+## Calculation
+The threshold is recalculated on every scan as:
 
-Do not enable this until dry-run output has been reviewed on the user's PC. This tool is independent of the read-only market-data bridge.
+`current account equity × 5.0 / 100`
+
+Aggregate floating loss is the sum of the negative floating P/L (profit plus swap) of each open position. Profitable positions do not offset losing positions. The monitor reports the current loss, threshold, and remaining allowance. It alerts when the aggregate reaches or exceeds the threshold and reports recovery when it falls below it.
+
+This is an alert threshold, not a guaranteed maximum loss or a stop-loss. Gaps, slippage, and fast market moves can cause losses to exceed it. The monitor does not automatically close positions or alter SL/TP. It is independent of the read-only market-data bridge.
