@@ -18,6 +18,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sym
     return NextResponse.json({ status: "DATA_UNAVAILABLE", reason: "Unsupported instrument or timeframe." }, { status: 400 });
   }
 
+  const includeHistory = access.isAdmin && request.nextUrl.searchParams.get("history") === "1";
   const webApiToken = process.env.WEB_API_TOKEN?.trim();
   const base = process.env.XM_BOT_API_URL?.replace(/\/$/, "");
   let backendPayload: unknown = null;
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sym
   if (webApiToken && base) {
     try {
       const response = await fetch(
-        `${base}/api/chart/${encodeURIComponent(symbol)}?timeframe=${timeframe}`,
+        `${base}/api/chart/${encodeURIComponent(symbol)}?timeframe=${timeframe}${includeHistory ? "&include_history=true" : ""}`,
         {
           cache: "no-store",
           signal: AbortSignal.timeout(3000),
@@ -42,7 +43,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sym
         const hasCandles = Array.isArray(payload.candles) && payload.candles.length > 0;
         const isBiQuote = payload.source?.startsWith("BiQuote") === true;
         const isFreshXm = payload.status === "CONNECTED" && !isBiQuote;
-        if (hasCandles && (isFreshXm || isBiQuote)) {
+        const isHistoricalAdminData = includeHistory && payload.status === "HISTORICAL_DATA" && !isBiQuote;
+        if (hasCandles && (isFreshXm || isBiQuote || isHistoricalAdminData)) {
           return NextResponse.json(payload, {
             headers: { "Cache-Control": "no-store" },
           });
