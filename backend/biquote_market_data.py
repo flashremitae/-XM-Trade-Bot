@@ -205,8 +205,17 @@ def fetch_biquote_chart(symbol: str, timeframe: str) -> dict | None:
         latest_age = (now - candles[-1]["time_utc"]).total_seconds()
         candle_fresh = -60 <= latest_age <= max(300, target_seconds * 3)
 
-        quote_data = _quote(provider_symbol)
-        daily_candles = candles if timeframe == "D1" else _fetch_bars(provider_symbol, "1d")
+        try:
+            quote_data = _quote(provider_symbol)
+        except (requests.RequestException, ValueError, TypeError, KeyError, OverflowError):
+            quote_data = {
+                "quote": None, "quote_fresh": False, "quote_age_seconds": None,
+                "market_state": "unknown", "quote_source": None,
+            }
+        try:
+            daily_candles = candles if timeframe == "D1" else _fetch_bars(provider_symbol, "1d")
+        except (requests.RequestException, ValueError, TypeError, KeyError, OverflowError):
+            daily_candles = []
         daily_closed = [bar for bar in daily_candles if not bar["is_open"]]
 
         return {
