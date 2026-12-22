@@ -12,3 +12,23 @@ services:
     envVars:
       - key: MT5_BRIDGE_TOKEN
         generateValue: true
+
+  - type: web
+    name: xm-trade-bot-web
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: feature/subscriber-signals-platform
+    rootDir: web
+    buildCommand: npm install && npm run build
+    startCommand: npm run start
+    autoDeploy: true
+    envVars:
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: XM_BOT_API_URL
+        value: https://xm-trade-bot-api.onrender.com
+      - key: WEB_API_TOKEN
+        sync: false
