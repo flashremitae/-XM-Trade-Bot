@@ -380,10 +380,19 @@ async def _monitor_loop():
             health = await asyncio.to_thread(lambda: requests.get(base + "/health", timeout=8).json())
             markets = await asyncio.to_thread(lambda: requests.get(base + "/api/markets", headers=headers, timeout=8).json())
             signals = await asyncio.to_thread(lambda: requests.get(base + "/api/signals", headers=headers, timeout=8).json().get("signals", []))
+            current_feed_state = "connected" if health.get("mt5_connected") is True else "disconnected"
+            previous_feed_state = _get_setting("central_feed_state")
+            if current_feed_state != previous_feed_state:
+                if current_feed_state == "connected" or previous_feed_state == "connected":
+                    notification = (
+                        "Signals Service has been successfully connected."
+                        if current_feed_state == "connected"
+                        else "Signals Service has been paused. The central MT5 bridge is disconnected or its market data is stale. New signals are temporarily paused."
+                    )
+                    _broadcast(notification, "system")
+                _set_setting("central_feed_state", current_feed_state)
+
             if _last_snapshot:
-                if health.get("mt5_connected") != _last_snapshot.get("mt5_connected"):
-                    state = "connected" if health.get("mt5_connected") else "disconnected"
-                    _broadcast(f"XM MT5 demo feed {state.upper()}.", "system")
                 market_by_symbol = {item.get("symbol"): item for item in markets}
                 for signal in signals:
                     mode = str(signal.get("mode") or signal.get("strategy_type") or "").upper()

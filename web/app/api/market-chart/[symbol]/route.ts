@@ -5,6 +5,18 @@ import { fetchBiQuoteChart } from "@/lib/biquote";
 const TIMEFRAMES = new Set(["M1","M3","M5","M15","M30","H1","H2","H4","H8","D1"]);
 const SYMBOLS = new Set(["GOLD","SILVER","BTCUSD","ETHUSD","GER40Cash","US100Cash","US30Cash"]);
 
+function referenceOnly(payload: Record<string, unknown>) {
+  return {
+    ...payload,
+    status: "REFERENCE_ONLY",
+    trend: "UNKNOWN",
+    pivots: null,
+    fibonacci: null,
+    signals_enabled_for_source: false,
+    reason: "Central XM MT5 feed is unavailable. Reference candles are shown without strategy indicators or trade levels.",
+  };
+}
+
 export async function GET(request: NextRequest, context: { params: Promise<{ symbol: string }> }) {
   const access = await getAccessContext();
   if (!access.user) return NextResponse.json({ status: "UNAUTHORIZED" }, { status: 401 });
@@ -45,7 +57,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sym
         const isFreshXm = payload.status === "CONNECTED" && !isBiQuote;
         const isHistoricalAdminData = includeHistory && payload.status === "HISTORICAL_DATA" && !isBiQuote;
         if (hasCandles && (isFreshXm || isBiQuote || isHistoricalAdminData)) {
-          return NextResponse.json(payload, {
+          return NextResponse.json(isBiQuote ? referenceOnly(payload as Record<string, unknown>) : payload, {
             headers: { "Cache-Control": "no-store" },
           });
         }
@@ -59,13 +71,21 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sym
   // This keeps charts available without a PC, VPS, or always-on Render worker.
   const referenceData = await fetchBiQuoteChart(symbol, timeframe);
   if (referenceData) {
-    return NextResponse.json(referenceData, {
+    return NextResponse.json(referenceOnly(referenceData), {
       headers: { "Cache-Control": "no-store" },
     });
   }
 
   if (backendPayload && typeof backendPayload === "object") {
-    return NextResponse.json(backendPayload, {
+    const payload = backendPayload as Record<string, unknown>;
+    const hasCandles = Array.isArray(payload.candles) && payload.candles.length > 0;
+    const isHistoricalAdminData = includeHistory && payload.status === "HISTORICAL_DATA";
+    const safePayload = isHistoricalAdminData
+      ? payload
+      : hasCandles
+        ? referenceOnly(payload)
+        : { ...payload, status: "DATA_UNAVAILABLE", trend: "UNKNOWN", pivots: null, fibonacci: null, signals_enabled_for_source: false };
+    return NextResponse.json(safePayload, {
       status: backendStatus >= 400 ? backendStatus : 200,
       headers: { "Cache-Control": "no-store" },
     });

@@ -23,7 +23,11 @@ type ChartData = {
   quote_age_seconds?: number;
   candles: Candle[];
   quote?: { bid: number; ask: number; time_utc: string } | null;
+  trend?: string;
+  pivots?: Record<string, number> | null;
+  fibonacci?: { direction?: string; retracements?: Record<string, number> } | null;
 };
+type Signal = { symbol: string; timeframe: string; status: string; direction?: string; entry?: number | null; stop_loss?: number | null; take_profits?: number[]; risk_reward?: number[] };
 
 function formatTime(value: string, timeframe: string) {
   const date = new Date(value);
@@ -33,7 +37,7 @@ function formatTime(value: string, timeframe: string) {
     : { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(date);
 }
 
-function PriceChart({ data, timeframe, expanded }: { data: ChartData | null; timeframe: string; expanded: boolean }) {
+function PriceChart({ data, signal, timeframe, expanded }: { data: ChartData | null; signal?: Signal; timeframe: string; expanded: boolean }) {
   const [zoom, setZoom] = useState(1);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const candles = data?.candles ?? [];
@@ -44,8 +48,17 @@ function PriceChart({ data, timeframe, expanded }: { data: ChartData | null; tim
   const height = expanded ? 720 : 470;
   const left = 20, right = 92, top = 24, bottom = 42, plotRight = width - right;
   if (!candles.length) return <div className="xmChartEmpty">{data?.reason ?? "Waiting for market-data candles for this timeframe."}</div>;
-  const min = Math.min(...visible.map(c => c.low));
-  const max = Math.max(...visible.map(c => c.high));
+  const liveStrategy = data?.status === "CONNECTED" && !data?.source?.startsWith("BiQuote");
+  const pivots = liveStrategy ? Object.entries(data?.pivots ?? {}).map(([name, price]) => ({ name, price })) : [];
+  const fibs = liveStrategy ? Object.entries(data?.fibonacci?.retracements ?? {}).map(([ratio, price]) => ({ name: `FIB ${ratio}`, price, ratio })) : [];
+  const trades = liveStrategy && signal?.status?.startsWith("CONFIRMED") ? [
+    ...(signal.entry ? [{ name: "ENTRY", price: signal.entry }] : []),
+    ...(signal.stop_loss ? [{ name: "SL", price: signal.stop_loss }] : []),
+    ...(signal.take_profits ?? []).map((price, index) => ({ name: `TP${index + 1}`, price })),
+  ] : [];
+  const scaleLevels = [...pivots, ...trades];
+  const min = Math.min(...visible.map(c => c.low), ...scaleLevels.map(level => level.price));
+  const max = Math.max(...visible.map(c => c.high), ...scaleLevels.map(level => level.price));
   const pad = (max - min) * 0.08 || Math.max(Math.abs(max) * 0.001, 0.01);
   const lo = min - pad, hi = max + pad;
   const x = (i: number) => left + i * (plotRight - left) / Math.max(1, visible.length - 1);
@@ -85,6 +98,9 @@ function PriceChart({ data, timeframe, expanded }: { data: ChartData | null; tim
               <rect x={xx - candleW / 2} y={bodyTop} width={candleW} height={bodyHeight} fill={color} stroke={color} />
             </g>;
           })}
+          {pivots.map(level => <g key={level.name}><line x1={left} x2={plotRight} y1={y(level.price)} y2={y(level.price)} stroke="#64748b" strokeDasharray="2 5" /><text x={plotRight + 8} y={y(level.price) + 4} fill="#475569" fontSize="10">{level.name}</text></g>)}
+          {fibs.map(level => <g key={level.name}><line x1={left} x2={plotRight} y1={y(level.price)} y2={y(level.price)} stroke="#8b5cf6" strokeDasharray="7 4" strokeWidth="1.5" /><text x={plotRight + 8} y={y(level.price) + 4} fill="#6d28d9" fontSize="10">{level.name}</text></g>)}
+          {trades.map(level => <g key={level.name}><line x1={left} x2={plotRight} y1={y(level.price)} y2={y(level.price)} stroke="#b7791f" strokeDasharray="7 3" strokeWidth="2" /><text x={plotRight + 8} y={y(level.price) + 4} fill="#94600f" fontSize="10" fontWeight="700">{level.name}</text></g>)}
           {selected && selectedIndex >= 0 && <line x1={x(selectedIndex)} x2={x(selectedIndex)} y1={top} y2={height - bottom} stroke="#64748b" strokeDasharray="4 4" />}
           <text x={left} y={height - 12} fill="#64748b" fontSize="11">{visible[0] ? formatTime(visible[0].time_utc, timeframe) : ""}</text>
           <text x={plotRight} y={height - 12} fill="#64748b" fontSize="11" textAnchor="end">{visible[visible.length - 1] ? formatTime(visible[visible.length - 1].time_utc, timeframe) : ""}</text>
@@ -99,6 +115,7 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
   const [selected, setSelected] = useState("GOLD");
   const [timeframe, setTimeframe] = useState("M15");
   const [data, setData] = useState<ChartData | null>(null);
+  const [signals, setSignals] = useState<Signal[]>([]);
   const [updated, setUpdated] = useState<string | null>(null);
   const [chartExpanded, setChartExpanded] = useState(false);
   const market = useMemo(() => instruments.find(item => item.symbol === selected) ?? instruments[0], [selected]);
@@ -106,9 +123,13 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
     let active = true;
     const load = async () => {
       try {
-        const response = await fetch(`/api/market-chart/${encodeURIComponent(selected)}?timeframe=${timeframe}`, { cache: "no-store" });
+        const [response, signalResponse] = await Promise.all([
+          fetch(`/api/market-chart/${encodeURIComponent(selected)}?timeframe=${timeframe}`, { cache: "no-store" }),
+          fetch("/api/signals", { cache: "no-store" }).catch(() => null),
+        ]);
         const chart = await response.json();
-        if (active) { setData(chart); setUpdated(new Date().toISOString()); }
+        const signalPayload = signalResponse?.ok ? await signalResponse.json() : null;
+        if (active) { setData(chart); setSignals(signalPayload?.signals ?? []); setUpdated(new Date().toISOString()); }
       } catch {
         if (active) setData({ status: "DATA_UNAVAILABLE", reason: "Market-data service is unavailable.", candles: [] });
       }
@@ -125,10 +146,12 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
     return () => { window.removeEventListener("keydown", closeOnEscape); document.body.style.overflow = ""; };
   }, [chartExpanded]);
   const current = data?.quote;
-  const sourceLabel = data?.source?.startsWith("BiQuote")
-    ? "BIQUOTE REFERENCE DATA · CHART DISPLAY ONLY"
-    : data?.status === "CONNECTED" ? "XM MT5 DATA"
-    : data?.status === "PARTIAL_DATA" ? "XM MT5 CANDLES · QUOTE UNAVAILABLE"
+  const strategyLive = data?.status === "CONNECTED" && !data?.source?.startsWith("BiQuote");
+  const signal = strategyLive ? signals.find(item => item.symbol === selected && item.timeframe === timeframe) : undefined;
+  const sourceLabel = data?.status === "REFERENCE_ONLY" || data?.source?.startsWith("BiQuote")
+    ? "REFERENCE PRICE DATA · STRATEGY PAUSED"
+    : data?.status === "CONNECTED" ? "XM MT5 LIVE DATA · VERIFIED STRATEGY ACTIVE"
+    : data?.status === "PARTIAL_DATA" ? "XM MT5 CANDLES · LIVE QUOTE UNAVAILABLE"
     : "MARKET DATA UNAVAILABLE";
   return <div className="workspace">
     <aside className="workspaceSidebar">
@@ -141,9 +164,9 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
       <div className="timeframeBar" aria-label="Chart timeframe">{timeframes.map(frame => <button key={frame.value} className={timeframe === frame.value ? "chosen" : ""} onClick={() => setTimeframe(frame.value)}>{frame.label}</button>)}</div>
       <div className={chartExpanded ? "xmChartFrame isExpanded" : "xmChartFrame"}>
         <div className="xmChartMeta"><span>{sourceLabel}</span><span className="xmChartMetaActions"><span>{timeframe}</span><button type="button" onClick={() => setChartExpanded(value => !value)} aria-label={chartExpanded ? "Close expanded chart" : "Expand chart"}>{chartExpanded ? "Close chart ✕" : "Expand chart ⛶"}</button></span></div>
-        <PriceChart data={data} timeframe={timeframe} expanded={chartExpanded} />
+        <PriceChart data={data} signal={signal} timeframe={timeframe} expanded={chartExpanded} />
       </div>
-      <div className="chartDisclosure">This is a price-only chart. It contains no technical indicators, Fibonacci levels, pivots, trade signals, entry, stop-loss or take-profit overlays. XM MT5 is preferred when connected; any fallback reference feed is identified separately and is not used for trade execution.</div>
+      <div className="chartDisclosure">{strategyLive ? `Verified central XM MT5 feed is connected. Trend (${data?.trend ?? "UNKNOWN"}), Fibonacci and pivot overlays are active where data is available. ${signal ? `Signal: ${signal.status} · ${signal.direction ?? "—"} · Entry ${signal.entry ?? "—"} · SL ${signal.stop_loss ?? "—"}.` : "No confirmed trade setup is available for this timeframe."}` : "Central XM MT5 feed is disconnected or stale. Strategy indicators, signals, entry, stop-loss and take-profit levels are hidden. Reference candles, when available, are for chart display only and are not used to generate signals."}</div>
       <div className="xmUpdated">Last refresh: {updated ? new Date(updated).toLocaleTimeString() : "—"} · Auto-refresh 10 seconds · Order execution disabled</div>
     </section>
     <div className="workspaceTopline"><span>{userEmail}</span><span>{isAdmin ? "ADMIN ACCESS" : "APPROVED SUBSCRIBER"}</span></div>
