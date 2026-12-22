@@ -168,6 +168,9 @@ def _signal_alert_text(signal: dict) -> str:
         f"Timeframe: {signal.get('timeframe') or ('M15 / H1' if mode == 'SCALPING' else 'H4 / D1')}",
         f"Entry: {signal.get('entry') if signal.get('entry') is not None else '—'}",
         f"Stop Loss: {signal.get('stop_loss') if signal.get('stop_loss') is not None else '—'}"]
+    entry_zone = fib.get("entry_zone") or {}
+    if entry_zone.get("low") is not None and entry_zone.get("high") is not None:
+        lines.insert(4, f"Entry Zone: {entry_zone['low']} – {entry_zone['high']}")
     for i, target in enumerate(targets[:3]):
         rr = ratios[i] if i < len(ratios) else "—"
         lines.append(f"TP{i+1}: {target} | RR 1:{rr}")
