@@ -7,6 +7,7 @@ demo-only execution implementation.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import math
 from typing import Any
 
 
@@ -49,6 +50,8 @@ def attach_execution_freshness(
             and 0 <= quote_age <= quote_max_age_seconds
             and isinstance(quote.get("bid"), (int, float))
             and isinstance(quote.get("ask"), (int, float))
+            and math.isfinite(quote["bid"])
+            and math.isfinite(quote["ask"])
             and quote["bid"] > 0
             and quote["ask"] >= quote["bid"]
         )
