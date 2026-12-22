@@ -75,7 +75,7 @@ class Candle(BaseModel):
 
 
 class CandleSeries(BaseModel):
-    symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash", "US500Cash", "NETH25Cash", "OILCash"]
+    symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash"]
     timeframe: Literal["M15", "H1", "D1"]
     candles: list[Candle] = Field(min_length=50, max_length=300)
 
