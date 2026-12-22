@@ -14,6 +14,7 @@ SERVER = "XMGlobalMU-MT5 2"
 API_URL = os.getenv("XM_BOT_API_URL", "https://xm-trade-bot-api.onrender.com").rstrip("/")
 BRIDGE_TOKEN = os.getenv("MT5_BRIDGE_TOKEN", "").strip()
 _last_notification_warning = 0.0
+_last_notification_attempt = 0.0
 TERMINAL_PATH = os.getenv("MT5_TERMINAL_PATH", r"C:\Program Files\MetaTrader 5\terminal64.exe")
 ENABLED = os.getenv("MANUAL_SL_GUARD_ENABLED", "false").strip().lower() == "true"
 LOSS_LIMIT_PERCENT = float(os.getenv("MANUAL_SL_GUARD_LOSS_PERCENT", "5.0"))
@@ -73,7 +74,11 @@ def inspect_portfolio():
 
 def send_guardian_notification(snapshot, status):
     """Send a state-change event through the authenticated backend to the Telegram owner."""
-    global _last_notification_warning
+    global _last_notification_warning, _last_notification_attempt
+    now = time.monotonic()
+    if now - _last_notification_attempt < 30:
+        return False
+    _last_notification_attempt = now
     if not BRIDGE_TOKEN:
         if time.monotonic() - _last_notification_warning >= 30:
             print("Telegram alert unavailable: MT5_BRIDGE_TOKEN is not set in this Windows session.")
