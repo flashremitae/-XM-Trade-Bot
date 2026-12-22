@@ -7,7 +7,6 @@ import {
   LineStyle,
   createChart,
   type IChartApi,
-  type IPriceLine,
   type ISeriesApi,
   type LineData,
   type Time,
@@ -30,7 +29,7 @@ type Signal = {
   take_profits?: number[];
 };
 
-type PriceLine = IPriceLine;
+type PriceLine = ReturnType<ISeriesApi<"Candlestick">["createPriceLine"]>;
 
 function toChartTime(value: string): UTCTimestamp {
   return Math.floor(new Date(value).getTime() / 1000) as UTCTimestamp;
