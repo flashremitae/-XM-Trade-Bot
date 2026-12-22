@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAccessContext } from "@/lib/access";
 
-const TIMEFRAMES = new Set(["M1","M3","M5","M15","M30","H1","H2","H4","H8","D1"]);
-const SYMBOLS = new Set(["GOLD","SILVER","BTCUSD","ETHUSD","GER40Cash","US100Cash","US30Cash","US500Cash","NETH25Cash","OILCash"]);
+const TIMEFRAMES = new Set(["M15","H1"]);
+const SYMBOLS = new Set(["GOLD","SILVER","BTCUSD","ETHUSD","GER40Cash","US100Cash","US30Cash"]);
 
 export async function GET(request: NextRequest, context: { params: Promise<{ symbol: string }> }) {
   const access = await getAccessContext();
