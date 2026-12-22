@@ -154,11 +154,28 @@ def check_candles(base_url, symbol, interval, now):
     query = urlencode({"interval": interval, "limit": 120})
     result = get_json(f"{base_url}/api/{symbol}/ohlc?{query}")
     bars = extract_bars(result.get("data"))
-    closed = [bar for bar in bars if isinstance(bar, dict) and not bar.get("isOpen", False)]
-    parsed_times = [parse_timestamp(bar.get("openTime")) for bar in closed]
-    all_times_valid = all(t is not None for t in parsed_times)
-    ordered = all_times_valid and all(parsed_times[i] < parsed_times[i + 1] for i in range(len(parsed_times) - 1))
-    duplicate_count = len(parsed_times) - len(set(t for t in parsed_times if t is not None))
+    closed_from_api = [bar for bar in bars if isinstance(bar, dict) and not bar.get("isOpen", False)]
+    parsed_times = [parse_timestamp(bar.get("openTime")) for bar in closed_from_api]
+    valid_pairs = [(stamp, bar) for stamp, bar in zip(parsed_times, closed_from_api) if stamp is not None]
+    all_times_valid = len(valid_pairs) == len(closed_from_api)
+
+    # BiQuote currently returns newest-first. Detect source order, then normalize
+    # to oldest-first before freshness, gap, and integrity calculations.
+    if len(parsed_times) > 1 and all(t is not None for t in parsed_times):
+        if all(parsed_times[i] > parsed_times[i + 1] for i in range(len(parsed_times) - 1)):
+            provider_order = "newest_first"
+        elif all(parsed_times[i] < parsed_times[i + 1] for i in range(len(parsed_times) - 1)):
+            provider_order = "oldest_first"
+        else:
+            provider_order = "mixed"
+    else:
+        provider_order = "unknown"
+
+    valid_pairs.sort(key=lambda pair: pair[0])
+    closed = [bar for _, bar in valid_pairs]
+    sorted_times = [stamp for stamp, _ in valid_pairs]
+    duplicate_count = len(sorted_times) - len(set(sorted_times))
+    ordered = all_times_valid and all(sorted_times[i] < sorted_times[i + 1] for i in range(len(sorted_times) - 1))
 
     invalid_ohlc = 0
     for bar in closed:
@@ -194,6 +211,7 @@ def check_candles(base_url, symbol, interval, now):
         "bar_count": len(bars),
         "closed_bar_count": len(closed),
         "latest_bar_time": latest,
+        "provider_bar_order": provider_order,
         "chronological_order_ok": ordered,
         "duplicate_timestamp_count": duplicate_count,
         "invalid_ohlc_count": invalid_ohlc,
