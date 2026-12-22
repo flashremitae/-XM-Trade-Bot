@@ -13,6 +13,7 @@ from backend.telegram_bot import start_telegram_tasks, stop_telegram_tasks, send
 from backend.strategy import fibonacci_trade_plan
 from backend.supabase_storage import load_candles, save_candle_batch
 from backend.execution_signals import attach_execution_freshness
+from backend.biquote_market_data import fetch_biquote_chart
 
 app = FastAPI(
     title="XM Trade Bot API",
@@ -89,14 +90,14 @@ class Candle(BaseModel):
 
 class CandleSeries(BaseModel):
     symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash"]
-    timeframe: Literal["M15", "M30", "H1", "H4", "D1"]
+    timeframe: Literal["M1", "M3", "M5", "M15", "M30", "H1", "H2", "H4", "H8", "D1"]
     candles: list[Candle] = Field(min_length=50, max_length=300)
 
 
 class CandleBatch(BaseModel):
     environment: Literal["demo"]
     broker_server: str
-    series: list[CandleSeries] = Field(min_length=1, max_length=35)
+    series: list[CandleSeries] = Field(min_length=1, max_length=70)
 
 class GuardianAlert(BaseModel):
     status: Literal["breached", "recovered"]
@@ -437,9 +438,57 @@ def chart_data(symbol: str, timeframe: str = "M15", x_web_api_token: str | None 
     quote_fresh = bool(quote and 0 <= (now - quote["time_utc"]).total_seconds() <= QUOTE_MAX_AGE_SECONDS)
     candle_fresh = bool(candles and 0 <= (now - candles[-1]["time_utc"]).total_seconds() <= TIMEFRAME_MAX_AGE[timeframe])
     if not candle_fresh:
+        # Public reference-data fallback is chart-only. It is never copied into
+        # latest_quotes/latest_candles, Supabase XM history, or the signal engine.
+        external = fetch_biquote_chart(symbol, timeframe)
+        if external and external.get("candle_fresh") and external.get("candles"):
+            external_candles = external["candles"]
+            completed = [c for c in external_candles if not c.get("is_open")]
+            closes = [c["close"] for c in completed]
+            external_trend = "UNKNOWN"
+            external_fib = None
+            if len(closes) >= 50:
+                fast, slow = ema(closes, 20), ema(closes, 50)
+                external_trend = "BULLISH" if fast > slow else "BEARISH" if fast < slow else "NEUTRAL"
+                if external_trend in ("BULLISH", "BEARISH"):
+                    raw_fib = fibonacci_trade_plan(completed, "BUY" if external_trend == "BULLISH" else "SELL")
+                    external_fib = {
+                        "direction": raw_fib.get("direction"),
+                        "retracements": raw_fib.get("retracements", {}),
+                    }
+
+            daily = external.get("daily_candles") or []
+            pivots = None
+            if daily:
+                prior_day = daily[-1]
+                high, low, close = prior_day["high"], prior_day["low"], prior_day["close"]
+                pp = (high + low + close) / 3
+                pivots = {"PP": pp, "R1": 2*pp-low, "S1": 2*pp-high,
+                          "R2": pp+(high-low), "S2": pp-(high-low),
+                          "R3": high+2*(pp-low), "S3": low-2*(high-pp)}
+
+            external_quote = external.get("quote")
+            return {
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "status": "CONNECTED" if external.get("quote_fresh") else "PARTIAL_DATA",
+                "trend": external_trend,
+                "candles": external_candles,
+                "quote": external_quote,
+                "pivots": {k: round(v, 8) for k, v in pivots.items()} if pivots else None,
+                "fibonacci": external_fib,
+                "source": external["source"],
+                "provider_symbol": external["provider_symbol"],
+                "market_state": external.get("market_state"),
+                "quote_age_seconds": external.get("quote_age_seconds"),
+                "order_execution_enabled": False,
+                "signals_enabled_for_source": False,
+            }
+
         return {"symbol": symbol, "timeframe": timeframe, "status": "DATA_UNAVAILABLE",
-                "reason": "Verified XM MT5 candles are missing or stale for this timeframe.",
+                "reason": "XM MT5 data is stale and BiQuote reference data is unavailable or stale.",
                 "candles": [], "quote": None, "pivots": None, "fibonacci": None,
+                "source": "No fresh market-data source",
                 "order_execution_enabled": False}
     closes = [c["close"] for c in candles]
     trend = "UNKNOWN"
