@@ -21,7 +21,7 @@ type ChartData = {
   source?: string;
   market_state?: string;
   quote_age_seconds?: number;
-  candles: Candle[];
+  candles: unknown[];
   quote?: { bid: number; ask: number; time_utc: string } | null;
   trend?: string;
   pivots?: Record<string, number> | null;
