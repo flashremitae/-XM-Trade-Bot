@@ -300,10 +300,16 @@ def _handle_update(update: dict):
         if message.get("from", {}).get("id") is not None:
             sender_id = str(message["from"]["id"])
             if chat.get("type") == "private" and sender_id == chat_id:
-                with closing(_db()) as conn:
-                    conn.execute("INSERT OR IGNORE INTO subscribers(chat_id,kind) VALUES(?,?)", (chat_id, "personal"))
-                    conn.commit()
-                _send_panel(chat_id)
+                if text.startswith("/start") or text.startswith("/panel"):
+                    with closing(_db()) as conn:
+                        conn.execute("INSERT OR IGNORE INTO subscribers(chat_id,kind) VALUES(?,?)", (chat_id, "personal"))
+                        conn.commit()
+                    _send_panel(chat_id)
+                elif text.startswith("/stop"):
+                    with closing(_db()) as conn:
+                        conn.execute("DELETE FROM subscribers WHERE chat_id=?", (chat_id,))
+                        conn.commit()
+                    _send_message(chat_id, "You are unsubscribed from XM Trade Bot notifications. Send /start to subscribe again.")
         if update.get("channel_post") and text.startswith("/link") and chat.get("type") == "channel":
             _set_setting("channel_id", chat_id)
             _send_message(chat_id, "Telegram channel linked. Owner global switches control channel notifications.")
