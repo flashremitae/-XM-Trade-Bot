@@ -86,7 +86,7 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
     const timer = window.setInterval(load, 10000);
     return () => { active = false; window.clearInterval(timer); };
   }, [selected, timeframe]);
-  const signal = data?.source?.startsWith("BiQuote") ? undefined : signals.find(item => item.symbol === selected && item.timeframe === timeframe);
+  const signal = data?.status === "CONNECTED" && !data?.source?.startsWith("BiQuote") ? signals.find(item => item.symbol === selected && item.timeframe === timeframe) : undefined;
   const current = data?.quote;
   return <div className="workspace">
     <aside className="workspaceSidebar">
