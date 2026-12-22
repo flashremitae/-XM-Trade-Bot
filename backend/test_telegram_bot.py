@@ -109,7 +109,11 @@ class TelegramSignalTests(unittest.TestCase):
         telegram_bot._save_subscriber_pref("1001", "gold", False)
         telegram_bot._save_subscriber_pref("1002", "positional", True)
         sent = []
-        with patch.object(telegram_bot, "_prefs", return_value=telegram_bot.DEFAULTS.copy()):
+        # The owner-level master switch for positional alerts defaults OFF.
+        # Enable it here so this test isolates each subscriber's own preferences.
+        global_prefs = telegram_bot.DEFAULTS.copy()
+        global_prefs["positional"] = True
+        with patch.object(telegram_bot, "_prefs", return_value=global_prefs):
             with patch.object(telegram_bot, "_get_setting", return_value=""):
                 with patch.dict(os.environ, {"TELEGRAM_CHANNEL_ID": ""}):
                     with patch.object(telegram_bot, "_send_message", side_effect=lambda chat, body: sent.append(chat)):
