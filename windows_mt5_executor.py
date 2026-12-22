@@ -6,11 +6,12 @@ contains no order_send call and cannot submit or modify broker orders.
 import os
 import socket
 import time
-import uuid
 from datetime import datetime, timezone
 
 import MetaTrader5 as mt5
 import requests
+
+from backend.executor_auth import verify_executor_command
 
 API_URL = os.getenv("XM_BOT_API_URL", "").rstrip("/")
 TOKEN = os.getenv("MT5_EXECUTOR_TOKEN", "")
@@ -57,20 +58,22 @@ def main():
                     timeout=(5, 20),
                 )
                 response.raise_for_status()
-                intent = response.json().get("intent")
-                if not intent:
+                command = response.json().get("command")
+                if not command:
                     time.sleep(POLL_SECONDS)
                     continue
 
-                payload = intent.get("payload") or {}
+                signature_valid = verify_executor_command(command, WORKER_ID)
                 valid = (
-                    intent.get("environment") == "demo"
-                    and intent.get("broker_server") == SERVER
-                    and intent.get("symbol") in {
+                    signature_valid
+                    and command.get("environment") == "demo"
+                    and command.get("broker_server") == SERVER
+                    and command.get("symbol") in {
                         "GOLD", "SILVER", "BTCUSD", "ETHUSD",
                         "GER40Cash", "US100Cash", "US30Cash"
                     }
-                    and intent.get("direction") in {"BUY", "SELL"}
+                    and command.get("direction") in {"BUY", "SELL"}
+                    and isinstance(command.get("payload"), dict)
                 )
                 status = "dry_run" if valid else "rejected"
                 result = {
@@ -78,6 +81,7 @@ def main():
                     "broker_verified": True,
                     "broker_server": account.server,
                     "account_login_suffix": str(account.login)[-4:],
+                    "signature_valid": signature_valid,
                     "validated_payload_shape": valid,
                     "reason": "No order submission is implemented in this build.",
                     "observed_at": datetime.now(timezone.utc).isoformat(),
@@ -85,7 +89,7 @@ def main():
                 ack = session.post(
                     f"{API_URL}/internal/executor/ack",
                     json={
-                        "intent_id": intent["id"],
+                        "intent_id": command["intent_id"],
                         "worker_id": WORKER_ID,
                         "status": status,
                         "result": result,
@@ -93,7 +97,7 @@ def main():
                     timeout=(5, 20),
                 )
                 ack.raise_for_status()
-                print("DRY-RUN ACK:", intent["id"], status)
+                print("DRY-RUN ACK:", command["intent_id"], status)
             except requests.RequestException as exc:
                 print("API communication failed:", type(exc).__name__)
                 time.sleep(POLL_SECONDS)
