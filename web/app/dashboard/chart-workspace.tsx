@@ -9,11 +9,14 @@ const instruments = [
   { symbol: "US30Cash", name: "Wall Street 30" },
 ];
 const timeframes = [
-  { label: "15m", value: "M15" }, { label: "1H", value: "H1" },
+  { label: "1m", value: "M1" }, { label: "3m", value: "M3" }, { label: "5m", value: "M5" },
+  { label: "15m", value: "M15" }, { label: "30m", value: "M30" }, { label: "1H", value: "H1" },
+  { label: "2H", value: "H2" }, { label: "4H", value: "H4" }, { label: "8H", value: "H8" },
+  { label: "1D", value: "D1" },
 ];
 type Candle = { time_utc: string; open: number; high: number; low: number; close: number };
 type ChartData = {
-  status: string; reason?: string; trend?: string; candles: Candle[];
+  status: string; reason?: string; trend?: string; source?: string; market_state?: string; quote_age_seconds?: number; candles: Candle[];
   quote?: { bid: number; ask: number; time_utc: string } | null;
   pivots?: Record<string, number> | null;
   fibonacci?: { direction?: string; retracements?: Record<string, number>; entry_zone?: {low:number;high:number}; stop_loss?:number; take_profits?:number[] } | null;
@@ -23,7 +26,7 @@ type Signal = { symbol: string; status: string; direction?: string; timeframe?: 
 function PriceChart({ data, signal }: { data: ChartData | null; signal?: Signal }) {
   const width = 1100, height = 470, left = 14, right = 110, top = 18, bottom = 28;
   const candles = data?.candles ?? [];
-  if (!candles.length) return <div className="xmChartEmpty">{data?.reason ?? "Waiting for verified XM MT5 candles for this timeframe."}</div>;
+  if (!candles.length) return <div className="xmChartEmpty">{data?.reason ?? "Waiting for verified market-data candles for this timeframe."}</div>;
   const visible = candles.slice(-110);
   const levels = [
     ...Object.entries(data?.pivots ?? {}).map(([name, price]) => ({ name, price, kind: "pivot" })),
@@ -41,7 +44,7 @@ function PriceChart({ data, signal }: { data: ChartData | null; signal?: Signal 
   const x = (i:number) => left + i*(width-left-right)/Math.max(1,visible.length-1);
   const y = (v:number) => top+(hi-v)*(height-top-bottom)/(hi-lo);
   const bodyW = Math.max(2, Math.min(8, (width-left-right)/visible.length*0.62));
-  return <div className="xmChartScroll"><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Verified XM MT5 candlestick chart with automatic trade overlays">
+  return <div className="xmChartScroll"><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Market-data candlestick chart with automatic reference overlays">
     <rect x="0" y="0" width={width} height={height} fill="#ffffff"/>
     {[0,1,2,3,4].map(i => { const value=hi-(hi-lo)*i/4; return <g key={i}><line x1={left} x2={width-right+4} y1={y(value)} y2={y(value)} stroke="#dce3ea" strokeDasharray="3 5"/><text x={width-right+10} y={y(value)+4} fill="#475569" fontSize="12">{value.toFixed(2)}</text></g>; })}
     {visible.map((c,i) => {const rising=c.close>=c.open;const xx=x(i);return <g key={c.time_utc}><line x1={xx} x2={xx} y1={y(c.high)} y2={y(c.low)} stroke={rising?"#159b69":"#dc4b58"} strokeWidth="1.5"/><rect x={xx-bodyW/2} y={Math.min(y(c.open),y(c.close))} width={bodyW} height={Math.max(1,Math.abs(y(c.open)-y(c.close)))} fill={rising?"#24c78a":"#f16b76"}/></g>;})}
@@ -75,24 +78,24 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
     const timer = window.setInterval(load, 10000);
     return () => { active = false; window.clearInterval(timer); };
   }, [selected, timeframe]);
-  const signal = signals.find(item => item.symbol === selected && item.timeframe === timeframe);
+  const signal = data?.source?.startsWith("BiQuote") ? undefined : signals.find(item => item.symbol === selected && item.timeframe === timeframe);
   const current = data?.quote;
   return <div className="workspace">
     <aside className="workspaceSidebar">
       <div className="sidebarCaption">INSTRUMENTS</div>
       {instruments.map(item => <button key={item.symbol} className={selected===item.symbol?"marketChoice active":"marketChoice"} onClick={()=>setSelected(item.symbol)}><span><b>{item.symbol}</b><small>{item.name}</small></span><i>↗</i></button>)}
-      <div className="sidebarNote">All prices and candles must come from the verified XM MT5 feed. No external reference-market prices are substituted.</div>
+      <div className="sidebarNote">XM MT5 is preferred when connected. BiQuote is a clearly labelled chart-only reference fallback when your PC is off; it never feeds XM signals or trade execution.</div>
     </aside>
     <section className="chartMain">
-      <div className="chartHeader"><div><div className="eyebrow">AUTOMATED TRADE SETUPS</div><h1>{market.symbol} <span>· {market.name}</span></h1></div><div className="xmMarketPrice">{current?<>Bid {current.bid} / Ask {current.ask}</>: "XM PRICE UNAVAILABLE"}</div></div>
+      <div className="chartHeader"><div><div className="eyebrow">AUTOMATED TRADE SETUPS</div><h1>{market.symbol} <span>· {market.name}</span></h1></div><div className="xmMarketPrice">{current?<>Bid {current.bid} / Ask {current.ask}</>: "LIVE PRICE UNAVAILABLE"}</div></div>
       <div className="timeframeBar" aria-label="Chart timeframe">{timeframes.map(frame=><button key={frame.value} className={timeframe===frame.value?"chosen":""} onClick={()=>setTimeframe(frame.value)}>{frame.label}</button>)}</div>
       <div className="xmChartFrame">
-        <div className="xmChartMeta"><span>{data?.status==="CONNECTED"?"XM MT5 LIVE FEED":data?.status==="PARTIAL_DATA"?"XM CANDLES AVAILABLE · LIVE QUOTE UNAVAILABLE":"XM MT5 DATA UNAVAILABLE"}</span><span>{data?.trend??"TREND UNKNOWN"}</span></div>
+        <div className="xmChartMeta"><span>{data?.source?.startsWith("BiQuote") ? "BIQUOTE LIVE REFERENCE FEED · NOT XM" : data?.status==="CONNECTED"?"XM MT5 LIVE FEED":data?.status==="PARTIAL_DATA"?"XM CANDLES AVAILABLE · LIVE QUOTE UNAVAILABLE":"MARKET DATA UNAVAILABLE"}</span><span>{data?.trend??"TREND UNKNOWN"}</span></div>
         <PriceChart data={data} signal={signal}/>
       </div>
       <div className="xmOverlayLegend"><span>— Standard pivot levels</span><span>– – Automatic Fibonacci</span><span>— Entry / SL / TP</span></div>
-      <div className="signalEmpty"><span className="amberDot"/> {signal?.status ?? "WAITING FOR VERIFIED SETUP"}<p>{signal ? `${signal.direction} · ${signal.timeframe} · Entry ${signal.entry ?? "—"} · SL ${signal.stop_loss ?? "—"} · TP ${(signal.take_profits ?? []).join(" / ") || "—"}` : "No confirmed setup is available for this instrument and timeframe. The chart will not invent trade levels."}</p></div>
-      <div className="chartDisclosure">Chart candles and overlays use XM MT5 data only. If a timeframe feed is missing or stale, the chart displays DATA UNAVAILABLE rather than another broker's price.</div>
+      <div className="signalEmpty"><span className="amberDot"/> {signal?.status ?? (data?.source?.startsWith("BiQuote") ? "REFERENCE CHART · XM SIGNALS NOT AVAILABLE" : "WAITING FOR VERIFIED SETUP")}<p>{signal ? `${signal.direction} · ${signal.timeframe} · Entry ${signal.entry ?? "—"} · SL ${signal.stop_loss ?? "—"} · TP ${(signal.take_profits ?? []).join(" / ") || "—"}` : data?.source?.startsWith("BiQuote") ? "BiQuote is used for chart display only. Trade signals require fresh XM MT5 data." : "No confirmed setup is available for this instrument and timeframe. The chart will not invent trade levels."}</p></div>
+      <div className="chartDisclosure">XM MT5 is the primary source when connected. If your PC is off or XM candles are stale, chart display can use the separately labelled BiQuote reference feed. BiQuote prices are not XM prices and are never used for XM trade signals or order execution. Stale or unavailable data is not presented as live.</div>
       <div className="xmUpdated">Last refresh: {updated ? new Date(updated).toLocaleTimeString() : "—"} · Auto-refresh 10 seconds · Order execution disabled</div>
     </section>
     <div className="workspaceTopline"><span>{userEmail}</span><span>{isAdmin?"ADMIN ACCESS":"ACCOUNT ACCESS"}</span></div>
