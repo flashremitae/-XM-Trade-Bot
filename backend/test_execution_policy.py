@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 
 from backend.execution_policy import (
@@ -9,13 +11,22 @@ from backend.execution_policy import (
 )
 
 
+SNAPSHOT_TIME = datetime.now(timezone.utc).isoformat()
+
+
 def valid_signal(direction="BUY"):
+    now = SNAPSHOT_TIME
     if direction == "BUY":
         return {
             "symbol": "GOLD",
             "status": "CONFIRMED_BUY_SETUP",
             "direction": "BUY",
             "data_fresh": True,
+            "quote_fresh": True,
+            "candle_time_utc": now,
+            "quote_time_utc": now,
+            "max_candle_age_seconds": 1800,
+            "quote_max_age_seconds": 90,
             "entry": 2000.0,
             "stop_loss": 1990.0,
             "take_profits": [2020.0],
@@ -25,13 +36,18 @@ def valid_signal(direction="BUY"):
         "status": "CONFIRMED_SELL_SETUP",
         "direction": "SELL",
         "data_fresh": True,
+        "quote_fresh": True,
+        "candle_time_utc": now,
+        "quote_time_utc": now,
+        "max_candle_age_seconds": 1800,
+        "quote_max_age_seconds": 90,
         "entry": 2000.0,
         "stop_loss": 2010.0,
         "take_profits": [1980.0],
     }
 
 
-QUOTE = {"symbol": "GOLD", "bid": 1999.0, "ask": 2000.0}
+QUOTE = {"symbol": "GOLD", "bid": 1999.0, "ask": 2000.0, "time_utc": SNAPSHOT_TIME}
 SPEC = InstrumentSpec(
     tick_size=0.01,
     tick_value=1.0,

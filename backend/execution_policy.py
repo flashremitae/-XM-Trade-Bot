@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import os
+from datetime import datetime, timezone
 from dataclasses import dataclass
 from typing import Any
 
@@ -67,13 +68,40 @@ def assert_demo_account(account: dict[str, Any]) -> None:
 
 def validate_signal(signal: dict[str, Any], *, quote: dict[str, float]) -> None:
     """Require a confirmed, fresh, directional plan with protective prices."""
+    now = datetime.now(timezone.utc)
+
+    def timestamp_age(value: Any, label: str) -> float:
+        if not isinstance(value, str) or not value:
+            raise ExecutionRejected(f"{label} timestamp is missing")
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ExecutionRejected(f"{label} timestamp is invalid") from exc
+        if parsed.tzinfo is None:
+            raise ExecutionRejected(f"{label} timestamp must include a timezone")
+        age = (now - parsed.astimezone(timezone.utc)).total_seconds()
+        if age < 0:
+            raise ExecutionRejected(f"{label} timestamp is in the future")
+        return age
+
     if signal.get("status") not in ("CONFIRMED_BUY_SETUP", "CONFIRMED_SELL_SETUP"):
         raise ExecutionRejected("Signal is not a confirmed setup")
     direction = signal.get("direction")
     if direction not in ("BUY", "SELL"):
         raise ExecutionRejected("Signal direction is invalid")
-    if signal.get("data_fresh") is not True:
-        raise ExecutionRejected("Market data is not explicitly verified as fresh")
+    if signal.get("data_fresh") is not True or signal.get("quote_fresh") is not True:
+        raise ExecutionRejected("Market data and quote are not explicitly verified as fresh")
+    candle_age = timestamp_age(signal.get("candle_time_utc"), "Candle")
+    quote_age = timestamp_age(signal.get("quote_time_utc"), "Quote")
+    candle_limit = signal.get("max_candle_age_seconds")
+    quote_limit = signal.get("quote_max_age_seconds")
+    if not isinstance(candle_limit, (int, float)) or candle_limit <= 0 or candle_age > candle_limit:
+        raise ExecutionRejected("Candle data is stale")
+    if not isinstance(quote_limit, (int, float)) or quote_limit <= 0 or quote_age > quote_limit:
+        raise ExecutionRejected("Quote data is stale")
+    quote_timestamp = quote.get("time_utc")
+    if not isinstance(quote_timestamp, str) or quote_timestamp != signal.get("quote_time_utc"):
+        raise ExecutionRejected("Quote timestamp does not match the verified signal snapshot")
     if signal.get("symbol") != quote.get("symbol"):
         raise ExecutionRejected("Signal and quote symbols do not match")
     bid, ask = quote.get("bid"), quote.get("ask")

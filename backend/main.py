@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from backend.telegram_bot import start_telegram_tasks, stop_telegram_tasks, send_guardian_alert
 from backend.strategy import fibonacci_trade_plan
 from backend.supabase_storage import load_candles, save_candle_batch
+from backend.execution_signals import attach_execution_freshness
 
 app = FastAPI(
     title="XM Trade Bot API",
@@ -121,6 +122,13 @@ def authorize_web_api(supplied: str | None):
     expected = os.getenv("WEB_API_TOKEN", "").strip()
     if not expected:
         raise HTTPException(status_code=503, detail="Subscriber API access is not configured")
+    if not supplied or not secrets.compare_digest(supplied.strip(), expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+def authorize_execution_worker(supplied: str | None):
+    expected = os.getenv("XM_EXECUTION_WORKER_TOKEN", "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="Execution worker access is not configured")
     if not supplied or not secrets.compare_digest(supplied.strip(), expected):
         raise HTTPException(status_code=401, detail="Unauthorized")
 
@@ -276,6 +284,7 @@ def _signal_snapshot():
                 "take_profits": [],
                 "risk_reward": [],
                 "order_execution_enabled": False,
+                "_candles": candles,
             }
             if len(candles) < 60:
                 item["reason"] = "At least 60 completed candles are required for this timeframe."
@@ -337,6 +346,13 @@ def _signal_snapshot():
 
             output.append(item)
 
+    output = attach_execution_freshness(
+        output,
+        latest_quotes,
+        now=now,
+        timeframe_max_age=TIMEFRAME_MAX_AGE,
+        quote_max_age_seconds=QUOTE_MAX_AGE_SECONDS,
+    )
     return {
         "signals": output,
         "strategy": "Independent EMA20/EMA50 trend + EMA20 pullback cross + RSI14 + Fibonacci confirmation on each timeframe",
@@ -355,6 +371,38 @@ def markets(x_web_api_token: str | None = Header(default=None)):
 def signals(x_web_api_token: str | None = Header(default=None)):
     authorize_web_api(x_web_api_token)
     return _signal_snapshot()
+
+
+@app.get("/internal/execution/candidates")
+def execution_candidates(x_execution_worker_token: str | None = Header(default=None)):
+    """Read-only, authenticated feed of fresh confirmed setups for the future MT5 worker."""
+    authorize_execution_worker(x_execution_worker_token)
+    snapshot = _signal_snapshot()
+    candidates = []
+    for signal in snapshot["signals"]:
+        if not signal.get("execution_candidate"):
+            continue
+        quote = latest_quotes.get(signal["symbol"])
+        if not quote:
+            continue
+        candidates.append({
+            "signal": signal,
+            "quote": {
+                "symbol": signal["symbol"],
+                "bid": quote["bid"],
+                "ask": quote["ask"],
+                "time_utc": quote["time_utc"].isoformat(),
+            },
+            "broker_server": "XMGlobalMU-MT5 2",
+            "environment": "demo",
+        })
+    return {
+        "candidates": candidates,
+        "candidate_count": len(candidates),
+        "order_submission_enabled": False,
+        "execution_worker_must_revalidate": True,
+        "time_utc": datetime.now(timezone.utc).isoformat(),
+    }
 
 
 def telegram_snapshot():
