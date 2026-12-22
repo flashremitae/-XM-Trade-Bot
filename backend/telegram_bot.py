@@ -214,32 +214,40 @@ def _signal_alert_text(signal: dict) -> str:
     if chart: lines.append("Chart: " + chart)
     return "\n".join(lines)
 
-def _backend_headers() -> dict[str, str]:
-    token = os.getenv("WEB_API_TOKEN", "").strip()
-    if not token:
-        raise RuntimeError("WEB_API_TOKEN is required for protected market-data endpoints")
-    return {"X-Web-Api-Token": token}
+def _signal_key(signal: dict) -> str:
+    return f"{signal.get('symbol', '')}:{signal.get('timeframe', '')}"
 
 
 def _status_text() -> str:
-    import requests
-    base = os.getenv("XM_BOT_API_URL", "http://127.0.0.1:8000").rstrip("/")
-    headers = _backend_headers()
-    health = requests.get(base + "/health", timeout=8).json()
-    markets = requests.get(base + "/api/markets", headers=headers, timeout=8).json()
-    signals = requests.get(base + "/api/signals", headers=headers, timeout=8).json().get("signals", [])
+    snapshot = _last_snapshot
+    if not snapshot:
+        return "XM TRADE BOT STATUS\\nMonitor is starting; no snapshot received yet."
+
     lines = [
         "XM TRADE BOT STATUS",
-        f"Backend: {health.get('status', 'unknown')}",
-        f"MT5 demo feed: {'CONNECTED' if health.get('mt5_connected') else 'DISCONNECTED'}",
+        f"Backend: {snapshot.get('backend_status', 'ok')}",
+        f"MT5 demo feed: {'CONNECTED' if snapshot.get('mt5_connected') else 'DISCONNECTED'}",
     ]
-    for market in markets:
-        lines.append(f"{market['symbol']}: {market['status'].upper()} | Bid {market.get('bid') or '—'} | Ask {market.get('ask') or '—'}")
-    for signal in signals:
-        lines.append(f"{_signal_badge(signal)}  {signal['symbol']}")
-        lines.append(f"   H1 trend: {signal.get('h1_trend')}  •  M15: {signal.get('m15_confirmation')}")
+
+    for market in snapshot.get("markets", {}).values():
+        lines.append(
+            f"{market.get('symbol', '—')}: {str(market.get('status', 'unknown')).upper()} | "
+            f"Bid {market.get('bid') if market.get('bid') is not None else '—'} | "
+            f"Ask {market.get('ask') if market.get('ask') is not None else '—'}"
+        )
+
+    for signal in snapshot.get("signals", {}).values():
+        lines.append(
+            f"{_signal_badge(signal)}  {signal.get('symbol', '—')} "
+            f"• {signal.get('timeframe', '—')} • {signal.get('mode', '—')}"
+        )
+        lines.append(
+            f"   Trend: {signal.get('trend', 'UNKNOWN')} | "
+            f"Status: {signal.get('status', '—')}"
+        )
+
     lines.append("🔒 Order execution: DISABLED")
-    return "\n".join(lines)
+    return "\\n".join(lines)
 
 
 def _handle_update(update: dict):
@@ -310,80 +318,137 @@ async def _poll_loop():
             await asyncio.sleep(5)
 
 
-async def _monitor_loop():
-    global _last_snapshot
-    import requests
-    base = os.getenv("XM_BOT_API_URL", "http://127.0.0.1:8000").rstrip("/")
+async def _monitor_loop(snapshot_provider):
+    global _last_snapshot, _last_status_push
+
     while True:
         try:
-            headers = _backend_headers()
-            health = await asyncio.to_thread(lambda: requests.get(base + "/health", timeout=8).json())
-            markets = await asyncio.to_thread(lambda: requests.get(base + "/api/markets", headers=headers, timeout=8).json())
-            signals = await asyncio.to_thread(lambda: requests.get(base + "/api/signals", headers=headers, timeout=8).json().get("signals", []))
+            snapshot = snapshot_provider()
+            health = snapshot.get("health", {})
+            markets = snapshot.get("markets", [])
+            signals = snapshot.get("signals", [])
+
             if _last_snapshot:
                 if health.get("mt5_connected") != _last_snapshot.get("mt5_connected"):
                     state = "connected" if health.get("mt5_connected") else "disconnected"
                     _broadcast(f"XM MT5 demo feed {state.upper()}.", "system")
+
                 previous = _last_snapshot.get("signals", {})
+                confirmed = {
+                    "CONFIRMED_BUY_SETUP",
+                    "CONFIRMED_SELL_SETUP",
+                    "CONFIRMED",
+                }
+
                 for signal in signals:
-                    old = previous.get(signal["symbol"])
-                    confirmed = {"CONFIRMED_BUY_SETUP", "CONFIRMED_SELL_SETUP", "CONFIRMED"}
-                    mode = str(signal.get("mode") or signal.get("strategy_type") or "").upper()
-                    if signal.get("status") in confirmed and signal.get("status") != (old or {}).get("status") and mode in ("SCALPING", "POSITIONAL"):
-                        category = mode.lower()
+                    key = _signal_key(signal)
+                    old = previous.get(key)
+                    mode = str(
+                        signal.get("mode") or signal.get("strategy_type") or ""
+                    ).upper()
+
+                    if (
+                        signal.get("status") in confirmed
+                        and signal.get("status") != (old or {}).get("status")
+                        and mode in ("SCALPING", "POSITIONAL")
+                    ):
+                        symbol = str(signal.get("symbol", "")).upper()
+                        prefs = _prefs()
+
+                        # Respect symbol-specific notification switches.
+                        if symbol == "GOLD" and not prefs.get("gold", False):
+                            continue
+                        if symbol == "BTCUSD" and not prefs.get("btc", False):
+                            continue
+
                         fingerprint_data = {
-                            "symbol": signal.get("symbol"), "mode": mode,
-                            "status": signal.get("status"), "direction": signal.get("direction"),
-                            "entry": signal.get("entry"), "stop_loss": signal.get("stop_loss"),
+                            "symbol": symbol,
+                            "timeframe": signal.get("timeframe"),
+                            "mode": mode,
+                            "status": signal.get("status"),
+                            "direction": signal.get("direction"),
+                            "entry": signal.get("entry"),
+                            "stop_loss": signal.get("stop_loss"),
                             "take_profits": signal.get("take_profits"),
                         }
-                        event_key = hashlib.sha256(json.dumps(fingerprint_data, sort_keys=True).encode()).hexdigest()
+                        event_key = hashlib.sha256(
+                            json.dumps(fingerprint_data, sort_keys=True).encode()
+                        ).hexdigest()
+
                         with closing(_db()) as conn:
-                            already_sent = conn.execute("SELECT 1 FROM sent_signal_events WHERE event_key=?", (event_key,)).fetchone()
+                            already_sent = conn.execute(
+                                "SELECT 1 FROM sent_signal_events WHERE event_key=?",
+                                (event_key,),
+                            ).fetchone()
+
                         if not already_sent:
                             try:
-                                delivered = _broadcast(_signal_alert_text(signal), category)
+                                delivered = _broadcast(
+                                    _signal_alert_text(signal),
+                                    mode.lower(),
+                                )
                                 if delivered:
                                     with closing(_db()) as conn:
-                                        conn.execute("INSERT OR IGNORE INTO sent_signal_events(event_key, sent_at) VALUES(?, ?)", (event_key, datetime.now(timezone.utc).isoformat()))
+                                        conn.execute(
+                                            "INSERT OR IGNORE INTO sent_signal_events(event_key, sent_at) VALUES(?, ?)",
+                                            (
+                                                event_key,
+                                                datetime.now(timezone.utc).isoformat(),
+                                            ),
+                                        )
                                         conn.commit()
                             except Exception:
-                                log.exception("Could not prepare or deliver signal alert")
-            # Send a complete market/strategy heartbeat immediately, then every five minutes.
-            # This also reports DISCONNECTED and NO_TRADE states; it never places orders.
-            global _last_status_push
-            if _prefs().get("prices") and time.monotonic() - _last_status_push >= 300:
+                                log.exception(
+                                    "Could not prepare or deliver signal alert"
+                                )
+
+            # Five-minute market and strategy heartbeat.
+            if (
+                _prefs().get("prices")
+                and time.monotonic() - _last_status_push >= 300
+            ):
                 lines = [
                     "XM TRADE BOT • 5-MINUTE MARKET UPDATE",
                     f"MT5 demo feed: {'CONNECTED' if health.get('mt5_connected') else 'DISCONNECTED'}",
                 ]
                 for market in markets:
                     lines.append(
-                        f"{market['symbol']}: {market.get('status', 'unknown').upper()} | "
+                        f"{market.get('symbol', '—')}: "
+                        f"{str(market.get('status', 'unknown')).upper()} | "
                         f"Bid {market.get('bid') if market.get('bid') is not None else '—'} | "
                         f"Ask {market.get('ask') if market.get('ask') is not None else '—'}"
                     )
                 for signal in signals:
                     lines.append(
-                        f"{_signal_badge(signal)}  {signal['symbol']}\n"
-                        f"   H1 trend: {signal.get('h1_trend')}  •  M15: {signal.get('m15_confirmation')}"
+                        f"{_signal_badge(signal)}  {signal.get('symbol', '—')} "
+                        f"• {signal.get('timeframe', '—')} • {signal.get('mode', '—')}\n"
+                        f"   Trend: {signal.get('trend', 'UNKNOWN')} | "
+                        f"Status: {signal.get('status', '—')}"
                     )
                 lines.append("🔒 Order execution: DISABLED")
-                _broadcast("\n".join(lines), "prices")
+                _broadcast("\\n".join(lines), "prices")
                 _last_status_push = time.monotonic()
+
             _last_snapshot = {
+                "backend_status": health.get("status", "ok"),
                 "mt5_connected": health.get("mt5_connected"),
-                "signals": {item["symbol"]: item for item in signals},
-                "markets": {item["symbol"]: item for item in markets},
+                "signals": {
+                    _signal_key(item): item for item in signals
+                },
+                "markets": {
+                    item["symbol"]: item for item in markets
+                },
             }
+
         except asyncio.CancelledError:
             raise
         except Exception:
             log.exception("Telegram market monitor failed")
+
         await asyncio.sleep(15)
 
 
-def start_telegram_tasks(app):
+def start_telegram_tasks(app, snapshot_provider):
     if not _token():
         log.warning("TELEGRAM_BOT_TOKEN is not configured; Telegram bot is disabled")
         return
@@ -392,7 +457,10 @@ def start_telegram_tasks(app):
         return
     app.state.telegram_tasks = [
         asyncio.create_task(_poll_loop(), name="telegram-poll"),
-        asyncio.create_task(_monitor_loop(), name="telegram-monitor"),
+        asyncio.create_task(
+            _monitor_loop(snapshot_provider),
+            name="telegram-monitor",
+        ),
     ]
 
 

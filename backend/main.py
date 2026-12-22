@@ -35,8 +35,20 @@ app.add_middleware(
 
 QUOTE_MAX_AGE_SECONDS = 90
 CANDLE_MAX_AGE_SECONDS = 172800
-TIMEFRAME_MAX_AGE = {"M15": 1800, "H1": 7200, "D1": 172800}
-TIMEFRAME_MINUTES = {"M15": 15, "H1": 60, "D1": 1440}
+TIMEFRAME_MAX_AGE = {
+    "M15": 1800,
+    "M30": 3600,
+    "H1": 7200,
+    "H4": 28800,
+    "D1": 172800,
+}
+TIMEFRAME_MINUTES = {
+    "M15": 15,
+    "M30": 30,
+    "H1": 60,
+    "H4": 240,
+    "D1": 1440,
+}
 SYMBOLS = ["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash"]
 SYMBOL_NAMES = {"GOLD":"Gold", "SILVER":"Silver", "BTCUSD":"Bitcoin / US Dollar", "ETHUSD":"Ethereum / US Dollar", "GER40Cash":"Germany 40 Cash", "US100Cash":"US 100 Cash", "US30Cash":"Wall Street 30 Cash"}
 latest_quotes: dict[str, dict] = {}
@@ -193,7 +205,7 @@ async def start_background_services():
             "Unexpected candle restore error; API will continue without restored history."
         )
 
-    start_telegram_tasks(app)
+    start_telegram_tasks(app, snapshot_provider=telegram_snapshot)
 
 
 @app.on_event("shutdown")
@@ -218,9 +230,7 @@ def health():
     }
 
 
-@app.get("/api/markets", response_model=list[MarketStatus])
-def markets(x_web_api_token: str | None = Header(default=None)):
-    authorize_web_api(x_web_api_token)
+def _market_snapshot():
     now = datetime.now(timezone.utc)
     results = []
     for symbol in SYMBOLS:
@@ -242,66 +252,127 @@ def markets(x_web_api_token: str | None = Header(default=None)):
         )
     return results
 
-@app.get("/api/signals")
-def signals(x_web_api_token: str | None = Header(default=None)):
-    authorize_web_api(x_web_api_token)
+
+def _signal_snapshot():
     now = datetime.now(timezone.utc)
     output = []
     for symbol in SYMBOLS:
         frames = latest_candles.get(symbol, {})
         for timeframe in ("M15", "M30", "H1", "H4", "D1"):
+            mode = "SCALPING" if timeframe in ("M15", "M30") else "POSITIONAL"
             max_age = TIMEFRAME_MAX_AGE[timeframe]
             candles = frames.get(timeframe, [])
             item = {
-                "symbol": symbol, "timeframe": timeframe, "status": "NO_TRADE",
-                "direction": None, "reason": "Waiting for sufficient fresh XM MT5 candles.",
-                "trend": "UNKNOWN", "entry": None, "stop_loss": None,
-                "take_profits": [], "risk_reward": [], "order_execution_enabled": False,
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "mode": mode,
+                "strategy_type": mode,
+                "status": "NO_TRADE",
+                "direction": None,
+                "reason": "Waiting for sufficient fresh XM MT5 candles.",
+                "trend": "UNKNOWN",
+                "entry": None,
+                "stop_loss": None,
+                "take_profits": [],
+                "risk_reward": [],
+                "order_execution_enabled": False,
             }
             if len(candles) < 60:
                 item["reason"] = "At least 60 completed candles are required for this timeframe."
                 output.append(item)
                 continue
+
             age = (now - candles[-1]["time_utc"]).total_seconds()
             if age < 0 or age > max_age:
                 item["status"] = "DATA_UNAVAILABLE"
                 item["reason"] = "XM MT5 candles are stale for this timeframe."
                 output.append(item)
                 continue
+
             closes = [c["close"] for c in candles]
             fast, slow = ema(closes, 20), ema(closes, 50)
             previous_fast = ema(closes[:-1], 20)
             trend = "BULLISH" if fast > slow else "BEARISH" if fast < slow else "NEUTRAL"
             item["trend"] = trend
+
             changes = [closes[i] - closes[i-1] for i in range(1, len(closes))]
             gains = [max(x, 0.0) for x in changes[-14:]]
             losses = [max(-x, 0.0) for x in changes[-14:]]
             avg_gain, avg_loss = sum(gains)/14, sum(losses)/14
-            rsi = 100.0 if avg_loss == 0 and avg_gain > 0 else 50.0 if avg_loss == 0 else 100 - (100 / (1 + avg_gain/avg_loss))
+            rsi = (
+                100.0 if avg_loss == 0 and avg_gain > 0
+                else 50.0 if avg_loss == 0
+                else 100 - (100 / (1 + avg_gain/avg_loss))
+            )
             item["rsi14"] = round(rsi, 2)
+
             cross_up = closes[-2] <= previous_fast and closes[-1] > fast
             cross_down = closes[-2] >= previous_fast and closes[-1] < fast
-            direction = "BUY" if trend == "BULLISH" and cross_up and 50 <= rsi <= 70 else "SELL" if trend == "BEARISH" and cross_down and 30 <= rsi <= 50 else None
+            direction = (
+                "BUY" if trend == "BULLISH" and cross_up and 50 <= rsi <= 70
+                else "SELL" if trend == "BEARISH" and cross_down and 30 <= rsi <= 50
+                else None
+            )
+
             if direction:
                 fib = fibonacci_trade_plan(candles, direction)
                 item["fibonacci"] = fib
                 if fib.get("valid"):
                     item.update(
                         status="CONFIRMED_BUY_SETUP" if direction == "BUY" else "CONFIRMED_SELL_SETUP",
-                        direction=direction, entry=fib["entry"], stop_loss=fib["stop_loss"],
-                        take_profits=fib["take_profits"], risk_reward=fib["risk_reward"],
+                        direction=direction,
+                        entry=fib["entry"],
+                        stop_loss=fib["stop_loss"],
+                        take_profits=fib["take_profits"],
+                        risk_reward=fib["risk_reward"],
                         reason="Timeframe EMA20/EMA50 trend, EMA20 pullback cross, RSI14 and Fibonacci confirmation.",
                     )
                 else:
-                    item.update(status="WAIT", reason="Directional confirmation found, but Fibonacci entry validation is not satisfied.")
+                    item.update(
+                        status="WAIT",
+                        reason="Directional confirmation found, but Fibonacci entry validation is not satisfied.",
+                    )
             else:
                 item["reason"] = "No complete trend, pullback and RSI confirmation on this timeframe."
+
             output.append(item)
+
     return {
         "signals": output,
         "strategy": "Independent EMA20/EMA50 trend + EMA20 pullback cross + RSI14 + Fibonacci confirmation on each timeframe",
         "disclaimer": "Experimental demo monitoring only; informational plans are not validated trade instructions. No order is placed.",
         "order_execution_enabled": False,
+    }
+
+
+@app.get("/api/markets", response_model=list[MarketStatus])
+def markets(x_web_api_token: str | None = Header(default=None)):
+    authorize_web_api(x_web_api_token)
+    return _market_snapshot()
+
+
+@app.get("/api/signals")
+def signals(x_web_api_token: str | None = Header(default=None)):
+    authorize_web_api(x_web_api_token)
+    return _signal_snapshot()
+
+
+def telegram_snapshot():
+    """Internal read-only data provider; does not use website API authentication."""
+    now = datetime.now(timezone.utc)
+    mt5_connected = any(
+        0 <= (now - q["time_utc"]).total_seconds() <= QUOTE_MAX_AGE_SECONDS
+        for q in latest_quotes.values()
+    )
+    markets_data = _market_snapshot()
+    markets_data = [
+        item.model_dump() if hasattr(item, "model_dump") else item.dict()
+        for item in markets_data
+    ]
+    return {
+        "health": {"status": "ok", "mt5_connected": mt5_connected},
+        "markets": markets_data,
+        "signals": _signal_snapshot()["signals"],
     }
 
 
