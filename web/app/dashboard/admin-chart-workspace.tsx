@@ -16,7 +16,7 @@ const timeframes = [
   { label: "1D", value: "D1" },
 ];
 type ChartData = {
-  status: string; reason?: string; trend?: string; source?: string; market_state?: string; quote_age_seconds?: number; candles: Candle[];
+  status: string; reason?: string; trend?: string; source?: string; market_state?: string; quote_age_seconds?: number; candles: unknown[];
   quote?: { bid: number; ask: number; time_utc: string } | null;
   pivots?: Record<string, number> | null;
   fibonacci?: { direction?: string; retracements?: Record<string, number>; entry_zone?: {low:number;high:number}; stop_loss?:number; take_profits?:number[] } | null;
