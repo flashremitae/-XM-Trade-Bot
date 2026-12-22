@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import os
 import secrets
 from datetime import datetime, timezone
@@ -9,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from backend.telegram_bot import start_telegram_tasks, stop_telegram_tasks
 from backend.strategy import fibonacci_trade_plan
+from backend.supabase_storage import load_candles, save_candle_batch
 
 app = FastAPI(
     title="XM Trade Bot API",
@@ -16,12 +19,18 @@ app = FastAPI(
     description="Demo-only read-only XM market data and strategy monitoring. No order execution.",
 )
 
+WEB_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("WEB_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=WEB_ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET"],
-    allow_headers=["*"],
+    allow_headers=["X-Web-Api-Token"],
 )
 
 QUOTE_MAX_AGE_SECONDS = 90
@@ -86,6 +95,16 @@ def authorize_bridge(authorization: str | None):
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 
+
+
+def authorize_web_api(supplied: str | None):
+    expected = os.getenv("WEB_API_TOKEN", "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="Subscriber API access is not configured")
+    if not supplied or not secrets.compare_digest(supplied.strip(), expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
 def ema(values: list[float], period: int) -> float:
     multiplier = 2 / (period + 1)
     result = sum(values[:period]) / period
@@ -94,8 +113,78 @@ def ema(values: list[float], period: int) -> float:
     return result
 
 
+candle_restore_status = {
+    "status": "not_started",
+    "requested_series": 0,
+    "restored_series": 0,
+    "restored_candles": 0,
+    "completed_at": None,
+    "error_type": None,
+}
+
+
 @app.on_event("startup")
 async def start_background_services():
+    requested_series = len(SYMBOLS) * len(TIMEFRAME_MAX_AGE)
+    candle_restore_status.update(
+        status="running",
+        requested_series=requested_series,
+        restored_series=0,
+        restored_candles=0,
+        completed_at=None,
+        error_type=None,
+    )
+    logging.warning(
+        "Candle restore starting: %s symbol/timeframe series requested.",
+        requested_series,
+    )
+
+    try:
+        restored = await asyncio.to_thread(
+            load_candles, SYMBOLS, list(TIMEFRAME_MAX_AGE.keys())
+        )
+
+        if restored is None:
+            candle_restore_status.update(
+                status="failed",
+                completed_at=datetime.now(timezone.utc).isoformat(),
+                error_type="storage_restore_failed",
+            )
+            logging.error(
+                "Candle restore failed; API is starting without restored history."
+            )
+        else:
+            restored_series = 0
+            restored_candles = 0
+            for symbol, frames in restored.items():
+                for timeframe, candles in frames.items():
+                    if candles:
+                        latest_candles.setdefault(symbol, {})[timeframe] = candles[-300:]
+                        restored_series += 1
+                        restored_candles += len(candles)
+
+            candle_restore_status.update(
+                status="completed",
+                restored_series=restored_series,
+                restored_candles=restored_candles,
+                completed_at=datetime.now(timezone.utc).isoformat(),
+            )
+            logging.warning(
+                "Candle restore completed: requested=%s, nonempty_series=%s, candles=%s.",
+                requested_series,
+                restored_series,
+                restored_candles,
+            )
+    except Exception as exc:
+        candle_restore_status.update(
+            status="failed",
+            completed_at=datetime.now(timezone.utc).isoformat(),
+            error_type=type(exc).__name__,
+        )
+        logging.exception(
+            "Unexpected candle restore error; API will continue without restored history."
+        )
+
     start_telegram_tasks(app)
 
 
@@ -116,12 +205,14 @@ def health():
             for q in latest_quotes.values()
         ),
         "order_execution_enabled": False,
+        "candle_restore": dict(candle_restore_status),
         "time_utc": now,
     }
 
 
 @app.get("/api/markets", response_model=list[MarketStatus])
-def markets():
+def markets(x_web_api_token: str | None = Header(default=None)):
+    authorize_web_api(x_web_api_token)
     now = datetime.now(timezone.utc)
     results = []
     for symbol in SYMBOLS:
@@ -144,7 +235,8 @@ def markets():
     return results
 
 @app.get("/api/signals")
-def signals():
+def signals(x_web_api_token: str | None = Header(default=None)):
+    authorize_web_api(x_web_api_token)
     now = datetime.now(timezone.utc)
     output = []
     for symbol in SYMBOLS:
@@ -205,7 +297,8 @@ def signals():
 
 
 @app.get("/api/chart/{symbol}")
-def chart_data(symbol: str, timeframe: str = "M15"):
+def chart_data(symbol: str, timeframe: str = "M15", x_web_api_token: str | None = Header(default=None)):
+    authorize_web_api(x_web_api_token)
     if symbol not in SYMBOLS:
         raise HTTPException(status_code=404, detail="Unknown instrument")
     if timeframe not in TIMEFRAME_MAX_AGE:
@@ -279,20 +372,26 @@ def receive_candles(payload: CandleBatch, authorization: str | None = Header(def
     authorize_bridge(authorization)
     if payload.broker_server != "XMGlobalMU-MT5 2":
         raise HTTPException(status_code=403, detail="Unexpected XM demo server")
+
     now = datetime.now(timezone.utc)
-    accepted = 0
+    accepted_items = []
+
     for series in payload.series:
         normalized = []
         for candle in series.candles:
             timestamp = candle.time_utc
             if timestamp.tzinfo is None:
                 raise HTTPException(status_code=422, detail="Candle timestamps must include a timezone")
+
             timestamp = timestamp.astimezone(timezone.utc)
             age = (now - timestamp).total_seconds()
+
             if age < -60 or age > CANDLE_MAX_AGE_SECONDS:
                 continue
+
             if candle.high < max(candle.open, candle.close, candle.low) or candle.low > min(candle.open, candle.close, candle.high):
                 continue
+
             normalized.append({
                 "time_utc": timestamp,
                 "open": candle.open,
@@ -300,8 +399,27 @@ def receive_candles(payload: CandleBatch, authorization: str | None = Header(def
                 "low": candle.low,
                 "close": candle.close,
             })
+
         normalized.sort(key=lambda c: c["time_utc"])
+
         if len(normalized) >= 50:
-            latest_candles.setdefault(series.symbol, {})[series.timeframe] = normalized[-300:]
-            accepted += 1
-    return {"accepted_series": accepted, "order_execution_enabled": False, "time_utc": now}
+            accepted_items.append({
+                "symbol": series.symbol,
+                "timeframe": series.timeframe,
+                "candles": normalized[-300:],
+            })
+
+    if accepted_items and not save_candle_batch(accepted_items):
+        raise HTTPException(
+            status_code=503,
+            detail="Candle persistence unavailable; batch was not accepted",
+        )
+
+    for item in accepted_items:
+        latest_candles.setdefault(item["symbol"], {})[item["timeframe"]] = item["candles"]
+
+    return {
+        "accepted_series": len(accepted_items),
+        "order_execution_enabled": False,
+        "time_utc": now,
+    }

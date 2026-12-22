@@ -13,7 +13,7 @@ pip install -r backend/requirements.txt
 uvicorn backend.main:app --host 0.0.0.0 --port 8000
 ```
 
-The backend needs to remain available while the market-data bridge is running. Configure a private `MT5_BRIDGE_TOKEN` environment variable before exposing the service.
+The backend needs to remain available while the market-data bridge is running. Configure private `MT5_BRIDGE_TOKEN` and `WEB_API_TOKEN` environment variables before exposing the service. The same `WEB_API_TOKEN` must be set in Vercel; it is sent only from server-side website routes. If it is missing, subscriber market-data endpoints fail closed with HTTP 503.
 
 ## Data flow
 
@@ -27,9 +27,9 @@ The Windows-only `windows_mt5_bridge.py` connects to the XM MT5 desktop terminal
 ## Endpoints
 
 - `GET /health` — backend health and whether any XM quote is fresh.
-- `GET /api/markets` — quote freshness for each supported instrument.
-- `GET /api/chart/{symbol}?timeframe=M15` — candles, quote, previous-daily standard pivots and Fibonacci context for a chart.
-- `GET /api/signals` — independent experimental BUY/SELL/WAIT calculations for each instrument/timeframe.
+- `GET /api/markets` — quote freshness for each supported instrument; requires `X-Web-Api-Token`.
+- `GET /api/chart/{symbol}?timeframe=M15` — candles, quote, previous-daily standard pivots and Fibonacci context; requires `X-Web-Api-Token`.
+- `GET /api/signals` — independent experimental BUY/SELL/WAIT calculations; requires `X-Web-Api-Token`.
 - `POST /internal/mt5/quotes` and `POST /internal/mt5/candles` — protected bridge ingestion endpoints.
 
 ## Safety and data integrity
@@ -39,4 +39,6 @@ The Windows-only `windows_mt5_bridge.py` connects to the XM MT5 desktop terminal
 - Missing or stale data must produce WAIT / DATA_UNAVAILABLE, never invented prices.
 - TradingView widgets can display TradingView-provided data, but TradingView does not offer a general raw market-data API for backend signal calculations. The signal engine uses the XM MT5 feed.
 - This API currently uses in-memory market state, not durable historical storage. Do not treat it as production-ready until persistent storage, uptime, signal lifecycle monitoring and strategy validation are completed.
+- Configure `WEB_ALLOWED_ORIGINS` as a comma-separated list of trusted website origins. Do not use a wildcard in production.
+- The mobile app currently calls market endpoints directly and does not yet have Supabase subscriber authentication; it must be updated before it can consume protected chart/signal endpoints.
 - Never commit broker passwords, investor passwords, bridge tokens or API secrets.
