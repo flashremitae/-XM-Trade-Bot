@@ -54,7 +54,7 @@ class QuoteUpdate(BaseModel):
 class QuoteBatch(BaseModel):
     environment: Literal["demo"]
     broker_server: str
-    quotes: list[QuoteUpdate] = Field(min_length=1, max_length=10)
+    quotes: list[QuoteUpdate] = Field(min_length=1, max_length=7)
 
 
 class Candle(BaseModel):
@@ -66,7 +66,7 @@ class Candle(BaseModel):
 
 
 class CandleSeries(BaseModel):
-    symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash", "US500Cash", "NETH25Cash", "OILCash"]
+    symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash"]
     timeframe: Literal["M1", "M3", "M5", "M15", "M30", "H1", "H2", "H4", "H8", "D1"]
     candles: list[Candle] = Field(min_length=50, max_length=300)
 
@@ -74,7 +74,7 @@ class CandleSeries(BaseModel):
 class CandleBatch(BaseModel):
     environment: Literal["demo"]
     broker_server: str
-    series: list[CandleSeries] = Field(min_length=1, max_length=100)
+    series: list[CandleSeries] = Field(min_length=1, max_length=70)
 
 
 def authorize_bridge(authorization: str | None):
