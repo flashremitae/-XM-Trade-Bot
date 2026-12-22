@@ -91,7 +91,7 @@ class GuardianAlert(BaseModel):
     floating_loss: float = Field(ge=0, allow_inf_nan=False)
     threshold: float = Field(gt=0, allow_inf_nan=False)
     remaining: float = Field(ge=0, allow_inf_nan=False)
-    limit_percent: float = Field(default=5.0, gt=0, le=100, allow_inf_nan=False)
+    limit_percent: Literal[5.0] = 5.0
 
 
 def authorize_bridge(authorization: str | None):
