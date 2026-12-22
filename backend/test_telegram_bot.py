@@ -40,6 +40,48 @@ class TelegramSignalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             telegram_bot._signal_alert_text({"symbol": "GOLD", "status": "CONFIRMED"})
 
+
+    def test_signal_gate_requires_fresh_feed_and_retest_confirmation(self):
+        signal = {
+            "symbol": "GOLD", "timeframe": "M15", "mode": "SCALPING",
+            "status": "CONFIRMED_BUY_SETUP", "direction": "BUY",
+            "entry": 2000.0, "stop_loss": 1990.0,
+            "take_profits": [2020.0], "risk_reward": [2.0],
+            "telegram_eligible": True, "retest_confirmed": True,
+            "retest_reaction_confirmed": True,
+        }
+        market = {"symbol": "GOLD", "status": "connected"}
+        health = {"mt5_connected": True}
+        self.assertTrue(telegram_bot._telegram_signal_ready(signal, market, health))
+        signal["retest_reaction_confirmed"] = False
+        self.assertFalse(telegram_bot._telegram_signal_ready(signal, market, health))
+
+    def test_signal_gate_rejects_stale_market_and_low_reward_risk(self):
+        signal = {
+            "symbol": "GOLD", "timeframe": "M15", "mode": "SCALPING",
+            "status": "CONFIRMED_BUY_SETUP", "direction": "BUY",
+            "entry": 2000.0, "stop_loss": 1990.0,
+            "take_profits": [2010.0], "risk_reward": [1.0],
+            "telegram_eligible": True, "retest_confirmed": True,
+            "retest_reaction_confirmed": True,
+        }
+        self.assertFalse(telegram_bot._telegram_signal_ready(
+            signal, {"status": "disconnected"}, {"mt5_connected": True}
+        ))
+        self.assertFalse(telegram_bot._telegram_signal_ready(
+            signal, {"status": "connected"}, {"mt5_connected": True}
+        ))
+
+    def test_event_key_distinguishes_timeframes(self):
+        signal = {"symbol": "GOLD", "timeframe": "M15", "mode": "SCALPING",
+                  "direction": "BUY", "entry": 2000, "stop_loss": 1990,
+                  "take_profits": [2020]}
+        other = dict(signal, timeframe="H1", mode="POSITIONAL")
+        self.assertNotEqual(
+            telegram_bot._signal_event_key(signal),
+            telegram_bot._signal_event_key(other),
+        )
+
     def test_broadcast_is_not_reported_as_delivered_without_targets(self):
         with patch.object(telegram_bot, "_prefs", return_value=telegram_bot.DEFAULTS.copy()):
             with patch.object(telegram_bot, "_get_setting", return_value=""):
