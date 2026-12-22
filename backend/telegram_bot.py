@@ -169,6 +169,11 @@ def _broadcast(text: str, category: str, symbol: str | None = None) -> bool:
         return False
     if category in ("scalping", "positional") and not global_prefs.get("signals", False):
         return False
+    normalized_symbol = str(symbol or "").upper()
+    if normalized_symbol in ("GOLD", "XAUUSD") and not global_prefs.get("gold", False):
+        return False
+    if normalized_symbol in ("BTC", "BTCUSD") and not global_prefs.get("btc", False):
+        return False
     with closing(_db()) as conn:
         chats = conn.execute("SELECT chat_id FROM subscribers").fetchall()
     targets = {str(row[0]) for row in chats if _subscriber_allowed(str(row[0]), category, symbol)}
@@ -302,7 +307,7 @@ def _handle_update(update: dict):
                     _send_panel(chat_id)
         if update.get("channel_post") and text.startswith("/link") and chat.get("type") == "channel":
             _set_setting("channel_id", chat_id)
-            _send_panel(chat_id)
+            _send_message(chat_id, "Telegram channel linked. Owner global switches control channel notifications.")
             log.info("Private Telegram channel linked")
     callback = update.get("callback_query")
     if callback:
