@@ -194,7 +194,7 @@ def check_candles(base_url, symbol, interval, now):
     fresh = age is not None and -FUTURE_TIMESTAMP_TOLERANCE_SECONDS <= age <= max_age
 
     gaps = []
-    valid_times = [t for t in parsed_times if t is not None]
+    valid_times = sorted_times
     for left, right in zip(valid_times, valid_times[1:]):
         seconds = (right - left).total_seconds()
         if seconds > INTERVAL_SECONDS[interval] * 1.5:
