@@ -123,6 +123,42 @@ def _send_message(chat_id: str, text: str):
     _api("sendMessage", {"chat_id": chat_id, "text": text, "disable_web_page_preview": True})
 
 
+def send_guardian_alert(
+    status: str,
+    equity: float,
+    floating_loss: float,
+    threshold: float,
+    remaining: float,
+    limit_percent: float = 5.0,
+) -> bool:
+    """Send private account-risk alerts to the configured owner, never to subscribers/channels."""
+    if status not in ("breached", "recovered"):
+        raise ValueError("Guardian alert status must be breached or recovered")
+    owner = _owner_id()
+    if not owner or not _token():
+        raise RuntimeError("Telegram owner and bot token must be configured on the backend")
+
+    if status == "breached":
+        heading = "🚨 XM MT5 PORTFOLIO FLOATING-LOSS LIMIT REACHED"
+        detail = "The aggregate floating loss has reached or exceeded the configured threshold."
+    else:
+        heading = "✅ XM MT5 PORTFOLIO FLOATING-LOSS RECOVERY"
+        detail = "The aggregate floating loss is back below the configured threshold."
+
+    message = "\n".join([
+        heading,
+        detail,
+        f"Account equity: {equity:.2f}",
+        f"Aggregate floating loss: {floating_loss:.2f}",
+        f"Alert threshold: {threshold:.2f} ({limit_percent:.2f}% of equity)",
+        f"Remaining allowance: {remaining:.2f}",
+        "Alert only — no positions were closed or modified.",
+    ])
+    # Account equity and floating P/L are private: send only to TELEGRAM_OWNER_ID.
+    _send_message(owner, message)
+    return True
+
+
 def _signal_badge(signal: dict) -> str:
     status = str(signal.get("status", "NO_TRADE")).upper()
     direction = str(signal.get("direction", "")).upper()

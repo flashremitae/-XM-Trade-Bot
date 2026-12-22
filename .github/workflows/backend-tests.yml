@@ -5,6 +5,7 @@ on:
     branches:
       - feature/subscriber-signals-platform
       - feature/demo-execution-trend-safety
+      - feature/guardian-telegram-alerts
   pull_request:
     branches:
       - feature/subscriber-signals-platform

@@ -9,7 +9,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from backend.telegram_bot import start_telegram_tasks, stop_telegram_tasks
+from backend.telegram_bot import start_telegram_tasks, stop_telegram_tasks, send_guardian_alert
 from backend.strategy import fibonacci_trade_plan
 from backend.supabase_storage import load_candles, save_candle_batch
 
@@ -84,6 +84,14 @@ class CandleBatch(BaseModel):
     environment: Literal["demo"]
     broker_server: str
     series: list[CandleSeries] = Field(min_length=1, max_length=35)
+
+class GuardianAlert(BaseModel):
+    status: Literal["breached", "recovered"]
+    equity: float = Field(gt=0, allow_inf_nan=False)
+    floating_loss: float = Field(ge=0, allow_inf_nan=False)
+    threshold: float = Field(gt=0, allow_inf_nan=False)
+    remaining: float = Field(ge=0, allow_inf_nan=False)
+    limit_percent: Literal[5.0] = 5.0
 
 
 def authorize_bridge(authorization: str | None):
@@ -424,3 +432,35 @@ def receive_candles(payload: CandleBatch, authorization: str | None = Header(def
         "order_execution_enabled": False,
         "time_utc": now,
     }
+
+
+@app.post("/internal/guardian-alert")
+def receive_guardian_alert(payload: GuardianAlert, authorization: str | None = Header(default=None)):
+    """Forward a validated Guardian state transition to the Telegram owner only."""
+    authorize_bridge(authorization)
+
+    expected_threshold = payload.equity * payload.limit_percent / 100.0
+    if abs(payload.threshold - expected_threshold) > 0.02:
+        raise HTTPException(status_code=422, detail="Guardian threshold does not match current equity and configured percentage")
+
+    expected_breached = payload.floating_loss >= payload.threshold
+    if (payload.status == "breached") != expected_breached:
+        raise HTTPException(status_code=422, detail="Guardian status does not match aggregate floating loss")
+    expected_remaining = max(0.0, payload.threshold - payload.floating_loss)
+    if abs(payload.remaining - expected_remaining) > 0.02:
+        raise HTTPException(status_code=422, detail="Guardian remaining allowance is inconsistent")
+
+    try:
+        send_guardian_alert(
+            status=payload.status,
+            equity=payload.equity,
+            floating_loss=payload.floating_loss,
+            threshold=payload.threshold,
+            remaining=payload.remaining,
+            limit_percent=payload.limit_percent,
+        )
+    except Exception as exc:
+        logging.exception("Guardian Telegram alert delivery failed")
+        raise HTTPException(status_code=502, detail="Guardian Telegram alert delivery failed") from exc
+
+    return {"sent": True, "recipient": "owner", "order_execution_enabled": False}
