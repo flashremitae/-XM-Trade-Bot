@@ -10,7 +10,7 @@ export async function GET() {
 
   const webApiToken = process.env.WEB_API_TOKEN?.trim();
   if (!webApiToken) return NextResponse.json({ error: "Subscriber API access is not configured." }, { status: 503 });
-  const base = process.env.XM_BOT_API_URL?.replace(/\\/$/, "");
+  const base = process.env.XM_BOT_API_URL?.replace(/\/$/, "");
   if (!base) return NextResponse.json({ signals: [], status: "DATA_UNAVAILABLE" }, { status: 503 });
 
   try {
