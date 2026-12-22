@@ -2,8 +2,6 @@ const instruments = [
   ["GOLD", "Gold"], ["SILVER", "Silver"], ["BTCUSD", "Bitcoin / US Dollar"],
   ["ETHUSD", "Ethereum / US Dollar"], ["GER40Cash", "Germany 40 Cash"],
   ["US100Cash", "US 100 Cash"], ["US30Cash", "Wall Street 30 Cash"],
-  ["US500Cash", "US 500 Cash"], ["NETH25Cash", "Netherlands 25 Cash"],
-  ["OILCash", "WTI Oil Cash"],
 ];
 
 const scalp = ["EMA 9 / 21 / 50", "RSI 7 / 14", "MACD 12, 26, 9", "Bollinger Bands", "ATR volatility filter", "VWAP when volume is reliable"];
@@ -27,9 +25,9 @@ export default function Home() {
         <div className="heroCopy">
           <div className="eyebrow"><i /> XM MARKET ANALYSIS PLATFORM</div>
           <h1>Trade with a plan.<br/><em>Not a guess.</em></h1>
-          <p className="heroLead">A focused workspace for broker-sourced market charts, technical analysis and structured trade setups across ten XM instruments.</p>
+          <p className="heroLead">A focused workspace for broker-sourced market charts, technical analysis and structured trade setups across seven supported XM instruments.</p>
           <div className="heroActions"><a className="primaryButton" href="/register">Create account <span>→</span></a><a className="textButton" href="#analysis">Explore analysis <span>↓</span></a></div>
-          <div className="heroFoot"><span><i className="greenDot" /> MARKET DATA STATUS IS VERIFIED LIVE</span><span>NO AUTOMATED ORDER EXECUTION</span></div>
+          <div className="heroFoot"><span><i className="greenDot" /> LIVE FEED STATUS IS VERIFIED ON CONNECTION</span><span>DEMO EXECUTION UNDER DEVELOPMENT</span></div>
         </div>
         <div className="heroVisual" aria-label="Illustrative market analysis interface preview">
           <div className="visualTop"><span><i className="greenDot"/> ANALYSIS WORKSPACE</span><span className="previewTag">PREVIEW</span></div>
@@ -50,18 +48,18 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="trustStrip"><div><b>10</b><span>XM instruments</span></div><div><b>2</b><span>Analysis styles</span></div><div><b>10</b><span>Timeframes available</span></div><div><b>24/7</b><span>Subscriber access</span></div></section>
+      <section className="trustStrip"><div><b>7</b><span>XM instruments</span></div><div><b>2</b><span>Analysis styles</span></div><div><b>2</b><span>Chart timeframes</span></div><div><b>24/7</b><span>Subscriber access</span></div></section>
 
       <section className="section marketsSection" id="markets">
-        <div className="sectionIntro"><div className="eyebrow">MARKET COVERAGE</div><h2>One workspace.<br/><em>Ten markets.</em></h2><p>Monitor a focused list of metals, digital assets, indices and energy markets from the XM MT5 feed.</p></div>
+        <div className="sectionIntro"><div className="eyebrow">MARKET COVERAGE</div><h2>One workspace.<br/><em>Seven markets.</em></h2><p>Monitor a focused list of metals, digital assets, indices and energy markets from the XM MT5 feed.</p></div>
         <div className="instrumentGrid">{instruments.map(([symbol, name], index) => <article className="instrumentCard" key={symbol}><span className="instrumentIndex">{String(index + 1).padStart(2, "0")}</span><div><b>{symbol}</b><small>{name}</small></div><span className="instrumentArrow">↗</span></article>)}</div>
       </section>
 
       <section className="analysisSection" id="analysis">
         <div className="sectionHeading"><div className="eyebrow">TWO WAYS TO READ THE MARKET</div><h2>Built for the pace<br/>of your strategy.</h2><p>Separate analysis spaces keep short-term setups distinct from higher-timeframe trade ideas.</p></div>
         <div className="analysisCards">
-          <article className="analysisCard scalpCard"><div className="cardNumber">01 / INTRADAY</div><div className="analysisGlyph">⌁</div><h3>Scalping</h3><p>Short-horizon market structure, momentum and volatility checks to help identify potential intraday opportunities.</p><div className="timeframes"><span>M1</span><span>M5</span><span>M15</span><small>H1 CONTEXT</small></div><ul>{scalp.map(x => <li key={x}>{x}</li>)}</ul></article>
-          <article className="analysisCard holdCard"><div className="cardNumber">02 / MULTI-SESSION</div><div className="analysisGlyph">↗</div><h3>Holding analysis</h3><p>Higher-timeframe trend, structure and risk planning for setups that may develop over multiple sessions.</p><div className="timeframes"><span>M15</span><span>H1</span><span>H4</span><span>D1</span></div><ul>{holding.map(x => <li key={x}>{x}</li>)}</ul></article>
+          <article className="analysisCard scalpCard"><div className="cardNumber">01 / INTRADAY</div><div className="analysisGlyph">⌁</div><h3>Scalping</h3><p>Short-horizon market structure, momentum and volatility checks to help identify potential intraday opportunities.</p><div className="timeframes"><span>M15</span><small>H1 CONTEXT</small></div><ul>{scalp.map(x => <li key={x}>{x}</li>)}</ul></article>
+          <article className="analysisCard holdCard"><div className="cardNumber">02 / MULTI-SESSION</div><div className="analysisGlyph">↗</div><h3>Holding analysis</h3><p>Higher-timeframe trend, structure and risk planning for setups that may develop over multiple sessions.</p><div className="timeframes"><span>M15</span><span>H1</span></div><ul>{holding.map(x => <li key={x}>{x}</li>)}</ul></article>
         </div>
       </section>
 
