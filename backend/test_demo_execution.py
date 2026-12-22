@@ -68,6 +68,25 @@ class DemoExecutionRiskTests(unittest.TestCase):
         self.assertFalse(result["auto_close_enabled"])
         self.assertFalse(result["position_modification_enabled"])
 
+    def test_entry_is_blocked_until_strategy_zone_retest_and_reaction_confirm(self):
+        common = dict(
+            account_mode="DEMO", broker_server="XMGlobalMU-MT5 2",
+            data_source="XM MT5", quote_fresh=True, candles_fresh=True,
+            closed_candle_signal=True, stop_loss_present=True,
+            reward_risk=2, daily_loss_amount=0, day_start_equity=1000,
+            open_position_count=0,
+            policy=RiskPolicy(execution_enabled=True),
+        )
+        waiting = evaluate_entry_gate(**common)
+        self.assertFalse(waiting["approved"])
+        self.assertIn("Price has not retested the strategy entry zone", waiting["reasons"])
+        self.assertIn("Retest reaction is not confirmed; do not chase price", waiting["reasons"])
+
+        confirmed = evaluate_entry_gate(
+            **common, retest_zone_valid=True, retest_confirmed=True
+        )
+        self.assertTrue(confirmed["approved"])
+
     def test_default_execution_is_off(self):
         self.assertFalse(DEFAULT_POLICY.execution_enabled)
         self.assertFalse(DEFAULT_POLICY.live_execution_enabled)
