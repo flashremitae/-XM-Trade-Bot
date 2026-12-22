@@ -31,10 +31,12 @@ class TelegramSignalTests(unittest.TestCase):
             "stop_loss": 1990.0,
             "take_profits": [2020.0],
             "risk_reward": [2.0],
+            "fibonacci": {"entry_zone": {"low": 1995.0, "high": 2005.0}},
         })
         self.assertIn("\n", message)
         self.assertNotIn("\\n", message)
         self.assertIn("SCALPING", message)
+        self.assertIn("Entry Zone: 1995.0", message)
 
     def test_untagged_signal_is_rejected(self):
         with self.assertRaises(ValueError):
