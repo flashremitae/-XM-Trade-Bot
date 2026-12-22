@@ -34,7 +34,7 @@ app.add_middleware(
 )
 
 QUOTE_MAX_AGE_SECONDS = 90
-CANDLE_MAX_AGE_SECONDS = 172800
+CANDLE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60  # Keep enough H1 history; chart freshness is checked separately.
 TIMEFRAME_MAX_AGE = {"M15": 1800, "H1": 7200, "D1": 172800}
 TIMEFRAME_MINUTES = {"M15": 15, "H1": 60, "D1": 1440}
 SYMBOLS = ["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash"]
