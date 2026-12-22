@@ -23,8 +23,9 @@ Connect a persistent authentication/database provider. The recommended option is
 
 ## Market-data and execution safeguards
 
-- The backend currently accepts only M15 and H1 candles and stores feed state in process memory.
-- M1, M5, H4, and D1 ingestion plus durable storage must be implemented and validated before those chart timeframes are presented as live.
+- The dashboard exposes M15 and H1 as its only selectable chart and signal timeframes.
+- D1 candles are ingested internally only for previous-day pivot calculations; they are not exposed as a chart timeframe.
+- The backend stores feed state in process memory.
 - The Windows MT5 bridge remains read-only and demo-only.
 - Telegram subscriber delivery must be redesigned around verified subscriber chats and active subscription checks.
 - No broker order placement, modification, or closing code is included in this website phase.
