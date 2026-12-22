@@ -8,8 +8,12 @@ import os
 import time
 
 import MetaTrader5 as mt5
+import requests
 
 SERVER = "XMGlobalMU-MT5 2"
+API_URL = os.getenv("XM_BOT_API_URL", "https://xm-trade-bot-api.onrender.com").rstrip("/")
+BRIDGE_TOKEN = os.getenv("MT5_BRIDGE_TOKEN", "").strip()
+_last_notification_warning = 0.0
 TERMINAL_PATH = os.getenv("MT5_TERMINAL_PATH", r"C:\Program Files\MetaTrader 5\terminal64.exe")
 ENABLED = os.getenv("MANUAL_SL_GUARD_ENABLED", "false").strip().lower() == "true"
 LOSS_LIMIT_PERCENT = float(os.getenv("MANUAL_SL_GUARD_LOSS_PERCENT", "5.0"))
@@ -58,7 +62,47 @@ def inspect_portfolio():
             "WARNING: aggregate losing-position floating P/L has reached the configured limit. "
             "Alert only: no positions were closed or modified."
         )
-    return breached
+    return {
+        "breached": breached,
+        "equity": float(account.equity),
+        "floating_loss": float(loss),
+        "threshold": float(threshold),
+        "remaining": float(remaining),
+    }
+
+
+def send_guardian_notification(snapshot, status):
+    """Send a state-change event through the authenticated backend to the Telegram owner."""
+    global _last_notification_warning
+    if not BRIDGE_TOKEN:
+        if time.monotonic() - _last_notification_warning >= 30:
+            print("Telegram alert unavailable: MT5_BRIDGE_TOKEN is not set in this Windows session.")
+            _last_notification_warning = time.monotonic()
+        return False
+
+    payload = {
+        "status": status,
+        "equity": snapshot["equity"],
+        "floating_loss": snapshot["floating_loss"],
+        "threshold": snapshot["threshold"],
+        "remaining": snapshot["remaining"],
+        "limit_percent": LOSS_LIMIT_PERCENT,
+    }
+    try:
+        response = requests.post(
+            API_URL + "/internal/guardian-alert",
+            headers={"Authorization": f"Bearer {BRIDGE_TOKEN}"},
+            json=payload,
+            timeout=(5, 15),
+        )
+        response.raise_for_status()
+        print(f"Telegram owner {status} notification accepted by backend.")
+        return True
+    except Exception as exc:
+        if time.monotonic() - _last_notification_warning >= 30:
+            print(f"Telegram {status} notification failed; will retry: {type(exc).__name__}: {exc}")
+            _last_notification_warning = time.monotonic()
+        return False
 
 
 def main():
@@ -83,13 +127,21 @@ def main():
         last_breached = None
         while True:
             try:
-                breached = inspect_portfolio()
-                if breached is not None and breached != last_breached:
-                    if breached:
+                snapshot = inspect_portfolio()
+                if snapshot is not None:
+                    breached = snapshot["breached"]
+                    notification_status = None
+                    if breached and last_breached is not True:
+                        notification_status = "breached"
                         print("ALERT STATE: loss limit crossed.")
-                    elif last_breached:
+                    elif not breached and last_breached is True:
+                        notification_status = "recovered"
                         print("RECOVERY: aggregate floating loss is back below the limit.")
-                    last_breached = breached
+
+                    if notification_status is None:
+                        last_breached = breached
+                    elif send_guardian_notification(snapshot, notification_status):
+                        last_breached = breached
             except Exception as exc:
                 print(f"Guardian cycle failed closed: {type(exc).__name__}: {exc}")
             time.sleep(POLL_SECONDS)
