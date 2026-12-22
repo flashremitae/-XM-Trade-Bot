@@ -299,7 +299,7 @@ def _handle_update(update: dict):
         chat_id = str(chat.get("id", ""))
         if message.get("from", {}).get("id") is not None:
             sender_id = str(message["from"]["id"])
-            if chat.get("type") == "private" and sender_id == chat_id and (text.startswith("/start") or text.startswith("/panel")):
+            if chat.get("type") == "private" and sender_id == chat_id:
                 with closing(_db()) as conn:
                     conn.execute("INSERT OR IGNORE INTO subscribers(chat_id,kind) VALUES(?,?)", (chat_id, "personal"))
                     conn.commit()
