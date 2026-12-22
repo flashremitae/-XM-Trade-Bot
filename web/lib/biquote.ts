@@ -135,6 +135,61 @@ function ema(values: number[], period: number): number {
   return value;
 }
 
+function fibonacciRetracements(candles: Candle[], direction: "BUY" | "SELL"): Record<string, number> | null {
+  if (candles.length < 30) return null;
+  const window = candles.slice(-48);
+  const ranges: number[] = [];
+  for (let index = window.length - 14; index < window.length; index += 1) {
+    const current = window[index];
+    const previous = window[index - 1];
+    ranges.push(Math.max(
+      current.high - current.low,
+      Math.abs(current.high - previous.close),
+      Math.abs(current.low - previous.close),
+    ));
+  }
+  const atr = ranges.reduce((sum, value) => sum + value, 0) / ranges.length;
+  if (!Number.isFinite(atr) || atr <= 0) return null;
+
+  let swingLow: number;
+  let swingHigh: number;
+  if (direction === "BUY") {
+    let lowIndex = 0;
+    for (let index = 1; index < window.length; index += 1) {
+      if (window[index].low < window[lowIndex].low) lowIndex = index;
+    }
+    if (lowIndex >= window.length - 5) return null;
+    let highIndex = lowIndex + 1;
+    for (let index = lowIndex + 2; index < window.length; index += 1) {
+      if (window[index].high > window[highIndex].high) highIndex = index;
+    }
+    swingLow = window[lowIndex].low;
+    swingHigh = window[highIndex].high;
+  } else {
+    let highIndex = 0;
+    for (let index = 1; index < window.length; index += 1) {
+      if (window[index].high > window[highIndex].high) highIndex = index;
+    }
+    if (highIndex >= window.length - 5) return null;
+    let lowIndex = highIndex + 1;
+    for (let index = highIndex + 2; index < window.length; index += 1) {
+      if (window[index].low < window[lowIndex].low) lowIndex = index;
+    }
+    swingHigh = window[highIndex].high;
+    swingLow = window[lowIndex].low;
+  }
+
+  const impulse = swingHigh - swingLow;
+  if (impulse < 3 * atr) return null;
+  const ratios = [0.236, 0.382, 0.5, 0.618, 0.786];
+  return Object.fromEntries(ratios.map((ratio) => [
+    String(ratio),
+    Number((direction === "BUY"
+      ? swingHigh - impulse * ratio
+      : swingLow + impulse * ratio).toFixed(8)),
+  ]));
+}
+
 function floorPivots(daily: Candle[]): Record<string, number> | null {
   const closed = daily.filter((bar) => !bar.is_open);
   const prior = closed[closed.length - 1];
@@ -195,6 +250,8 @@ export async function fetchBiQuoteChart(symbol: string, timeframe: string): Prom
     const fast = ema(closes, 20);
     const slow = ema(closes, 50);
     const trend = closes.length >= 50 ? fast > slow ? "BULLISH" : fast < slow ? "BEARISH" : "NEUTRAL" : "UNKNOWN";
+    const fibDirection = trend === "BULLISH" ? "BUY" : trend === "BEARISH" ? "SELL" : null;
+    const retracements = fibDirection ? fibonacciRetracements(completed, fibDirection) : null;
 
     return {
       symbol,
@@ -204,7 +261,7 @@ export async function fetchBiQuoteChart(symbol: string, timeframe: string): Prom
       candles: candles.slice(-300),
       quote: quoteData.quote,
       pivots: floorPivots(daily),
-      fibonacci: null,
+      fibonacci: retracements && fibDirection ? { direction: fibDirection, retracements } : null,
       source: "BiQuote reference feed (not XM broker feed)",
       provider_symbol: providerSymbol,
       market_state: quoteData.marketState,
