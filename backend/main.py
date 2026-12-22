@@ -26,8 +26,9 @@ app.add_middleware(
 
 QUOTE_MAX_AGE_SECONDS = 90
 CANDLE_MAX_AGE_SECONDS = 172800
-TIMEFRAME_MAX_AGE = {"M1": 180, "M3": 360, "M5": 600, "M15": 1800, "M30": 3600, "H1": 7200, "H2": 14400, "H4": 28800, "H8": 57600, "D1": 172800}
-TIMEFRAME_MINUTES = {"M1": 1, "M3": 3, "M5": 5, "M15": 15, "M30": 30, "H1": 60, "H2": 120, "H4": 240, "H8": 480, "D1": 1440}
+TIMEFRAME_MAX_AGE = {"M15": 1800, "H1": 7200, "D1": 172800}
+TIMEFRAME_MINUTES = {"M15": 15, "H1": 60, "D1": 1440}
+SIGNAL_TIMEFRAMES = ("M15", "H1")
 SYMBOLS = ["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash"]
 SYMBOL_NAMES = {"GOLD":"Gold", "SILVER":"Silver", "BTCUSD":"Bitcoin / US Dollar", "ETHUSD":"Ethereum / US Dollar", "GER40Cash":"Germany 40 Cash", "US100Cash":"US 100 Cash", "US30Cash":"Wall Street 30 Cash"}
 latest_quotes: dict[str, dict] = {}
@@ -67,14 +68,14 @@ class Candle(BaseModel):
 
 class CandleSeries(BaseModel):
     symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash"]
-    timeframe: Literal["M1", "M3", "M5", "M15", "M30", "H1", "H2", "H4", "H8", "D1"]
+    timeframe: Literal["M15", "H1", "D1"]
     candles: list[Candle] = Field(min_length=50, max_length=300)
 
 
 class CandleBatch(BaseModel):
     environment: Literal["demo"]
     broker_server: str
-    series: list[CandleSeries] = Field(min_length=1, max_length=70)
+    series: list[CandleSeries] = Field(min_length=1, max_length=21)
 
 
 def authorize_bridge(authorization: str | None):
@@ -149,7 +150,8 @@ def signals():
     output = []
     for symbol in SYMBOLS:
         frames = latest_candles.get(symbol, {})
-        for timeframe, max_age in TIMEFRAME_MAX_AGE.items():
+        for timeframe in SIGNAL_TIMEFRAMES:
+            max_age = TIMEFRAME_MAX_AGE[timeframe]
             candles = frames.get(timeframe, [])
             item = {
                 "symbol": symbol, "timeframe": timeframe, "status": "NO_TRADE",
@@ -208,8 +210,8 @@ def signals():
 def chart_data(symbol: str, timeframe: str = "M15"):
     if symbol not in SYMBOLS:
         raise HTTPException(status_code=404, detail="Unknown instrument")
-    if timeframe not in TIMEFRAME_MAX_AGE:
-        raise HTTPException(status_code=422, detail="Unsupported timeframe")
+    if timeframe not in SIGNAL_TIMEFRAMES:
+        raise HTTPException(status_code=422, detail="Unsupported timeframe; use M15 or H1.")
     now = datetime.now(timezone.utc)
     candles = latest_candles.get(symbol, {}).get(timeframe, [])
     quote = latest_quotes.get(symbol)
