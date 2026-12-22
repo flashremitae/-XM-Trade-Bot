@@ -11,8 +11,11 @@ from backend.execution_policy import (
 )
 
 
+SNAPSHOT_TIME = datetime.now(timezone.utc).isoformat()
+
+
 def valid_signal(direction="BUY"):
-    now = datetime.now(timezone.utc).isoformat()
+    now = SNAPSHOT_TIME
     if direction == "BUY":
         return {
             "symbol": "GOLD",
@@ -44,7 +47,7 @@ def valid_signal(direction="BUY"):
     }
 
 
-QUOTE = {"symbol": "GOLD", "bid": 1999.0, "ask": 2000.0, "time_utc": datetime.now(timezone.utc).isoformat()}
+QUOTE = {"symbol": "GOLD", "bid": 1999.0, "ask": 2000.0, "time_utc": SNAPSHOT_TIME}
 SPEC = InstrumentSpec(
     tick_size=0.01,
     tick_value=1.0,
