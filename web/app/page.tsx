@@ -2,8 +2,6 @@ const instruments = [
   ["GOLD", "Gold"], ["SILVER", "Silver"], ["BTCUSD", "Bitcoin / US Dollar"],
   ["ETHUSD", "Ethereum / US Dollar"], ["GER40Cash", "Germany 40 Cash"],
   ["US100Cash", "US 100 Cash"], ["US30Cash", "Wall Street 30 Cash"],
-  ["US500Cash", "US 500 Cash"], ["NETH25Cash", "Netherlands 25 Cash"],
-  ["OILCash", "WTI Oil Cash"],
 ];
 
 const scalp = ["EMA 9 / 21 / 50", "RSI 7 / 14", "MACD 12, 26, 9", "Bollinger Bands", "ATR volatility filter", "VWAP when volume is reliable"];
@@ -27,7 +25,7 @@ export default function Home() {
         <div className="heroCopy">
           <div className="eyebrow"><i /> XM MARKET ANALYSIS PLATFORM</div>
           <h1>Trade with a plan.<br/><em>Not a guess.</em></h1>
-          <p className="heroLead">A focused workspace for broker-sourced market charts, technical analysis and structured trade setups across ten XM instruments.</p>
+          <p className="heroLead">A focused workspace for broker-sourced market charts, technical analysis and structured trade setups across seven XM instruments.</p>
           <div className="heroActions"><a className="primaryButton" href="/register">Create account <span>→</span></a><a className="textButton" href="#analysis">Explore analysis <span>↓</span></a></div>
           <div className="heroFoot"><span><i className="greenDot" /> MARKET DATA STATUS IS VERIFIED LIVE</span><span>NO AUTOMATED ORDER EXECUTION</span></div>
         </div>
@@ -50,10 +48,10 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="trustStrip"><div><b>10</b><span>XM instruments</span></div><div><b>2</b><span>Analysis styles</span></div><div><b>10</b><span>Timeframes available</span></div><div><b>24/7</b><span>Subscriber access</span></div></section>
+      <section className="trustStrip"><div><b>7</b><span>XM instruments</span></div><div><b>2</b><span>Analysis styles</span></div><div><b>10</b><span>Timeframes available</span></div><div><b>24/7</b><span>Subscriber access</span></div></section>
 
       <section className="section marketsSection" id="markets">
-        <div className="sectionIntro"><div className="eyebrow">MARKET COVERAGE</div><h2>One workspace.<br/><em>Ten markets.</em></h2><p>Monitor a focused list of metals, digital assets, indices and energy markets from the XM MT5 feed.</p></div>
+        <div className="sectionIntro"><div className="eyebrow">MARKET COVERAGE</div><h2>One workspace.<br/><em>Seven markets.</em></h2><p>Monitor a focused list of metals, digital assets, indices and energy markets from the XM MT5 feed.</p></div>
         <div className="instrumentGrid">{instruments.map(([symbol, name], index) => <article className="instrumentCard" key={symbol}><span className="instrumentIndex">{String(index + 1).padStart(2, "0")}</span><div><b>{symbol}</b><small>{name}</small></div><span className="instrumentArrow">↗</span></article>)}</div>
       </section>
 
@@ -80,7 +78,7 @@ export default function Home() {
         <div className="membershipFeatures"><div><span>01</span><b>Full subscriber dashboard</b><small>Charts, watchlists and instrument workspaces.</small></div><div><span>02</span><b>Scalping + holding analysis</b><small>Separate indicator presets and signal views.</small></div><div><span>03</span><b>Structured trade plans</b><small>Entry, invalidation, stop and target levels.</small></div><div><span>04</span><b>Telegram alerts</b><small>Opt-in updates for verified subscribers.</small></div></div>
       </section>
 
-      <section className="accessSection" id="subscriber-access"><div><div className="eyebrow">ACCOUNT ACCESS</div><h2>Your workspace starts<br/>with a secure account.</h2><p>Register or sign in to access all ten TradingView chart workspaces. Subscription checks and payment collection are not enabled in this launch stage.</p></div><div className="accessStatus"><span className="statusBadge"><i className="amberDot"/> SETUP IN PROGRESS</span><b>Account access · No subscription</b><small>Charts are available to registered accounts. Live XM signals will appear after the verified MT5 feed is connected.</small></div></section>
+      <section className="accessSection" id="subscriber-access"><div><div className="eyebrow">ACCOUNT ACCESS</div><h2>Your workspace starts<br/>with a secure account.</h2><p>Register or sign in to access seven chart workspaces. Subscription checks and payment collection are not enabled in this launch stage.</p></div><div className="accessStatus"><span className="statusBadge"><i className="amberDot"/> SETUP IN PROGRESS</span><b>Account access · No subscription</b><small>Charts are available to registered accounts. Live XM signals will appear after the verified MT5 feed is connected.</small></div></section>
 
       <footer className="siteFooter"><a className="wordmark" href="#home"><span className="wordmarkIcon">XM<span>•</span></span><span>TRADING <b>SIGNALS</b><small>MARKET INTELLIGENCE</small></span></a><p>Market analysis only. Trading involves substantial risk. No signal or indicator guarantees results. This platform does not place, modify or close broker orders.</p><span>© {new Date().getFullYear()} XM Trading Signals</span></footer>
     </main>
