@@ -13,6 +13,7 @@ from backend.telegram_bot import start_telegram_tasks, stop_telegram_tasks
 from backend.strategy import fibonacci_trade_plan
 from backend.supabase_storage import load_candles, save_candle_batch
 from backend.biquote_market_data import fetch_biquote_chart
+from backend.executor_auth import sign_executor_command
 from backend.execution_queue import (
     acknowledge_execution_intent,
     claim_execution_intent,
@@ -517,8 +518,19 @@ def executor_claim(
     except Exception as exc:
         logging.exception("Execution intent claim failed.")
         raise HTTPException(status_code=503, detail="Execution queue unavailable") from exc
+    if intent is None:
+        return {
+            "command": None,
+            "mode": "dry_run_only",
+            "order_submission_enabled": False,
+        }
+    try:
+        command = sign_executor_command(intent, payload.worker_id, ttl_seconds=25)
+    except Exception as exc:
+        logging.exception("Execution command signing is unavailable.")
+        raise HTTPException(status_code=503, detail="Executor command signing unavailable") from exc
     return {
-        "intent": intent,
+        "command": command,
         "mode": "dry_run_only",
         "order_submission_enabled": False,
     }
