@@ -11,7 +11,7 @@ Build a public-facing website with a subscriber-only trading intelligence worksp
 - Payment method: manual payment with administrator verification.
 - Subscription duration: monthly.
 - Access: public landing pages; authenticated, authorised subscribers only for the full workspace.
-- Instruments: GOLD, SILVER, BTCUSD, ETHUSD, GER40Cash, US100Cash, US30Cash, US500Cash, NETH25Cash, OILCash.
+- Instruments: GOLD, SILVER, BTCUSD, ETHUSD, GER40Cash, US100Cash, US30Cash.
 - Analysis modes: scalping and holding/swing analysis.
 - Notifications: Telegram signal lifecycle notifications for authorised subscribers.
 - Execution: disabled; signals are not broker orders.
@@ -40,7 +40,7 @@ Authorisation must be enforced on the server for every protected page and API ro
 ## Subscriber workspace
 
 - Overview: feed health, latest signals, watchlist, subscription status, Telegram connection status.
-- Instrument explorer: all ten instruments, searchable and filterable.
+- Instrument explorer: all seven supported instruments, searchable and filterable.
 - Dedicated chart per instrument with symbol-specific precision and quote metadata supplied by the broker feed.
 - Scalping workspace: M1, M5, M15; trend context from M15/H1.
 - Holding workspace: M15, H1, H4, D1; trend context and multi-session setup monitoring.
@@ -170,7 +170,7 @@ Do not claim a payment was received merely because a user submitted a reference 
 - Public visitor can browse marketing pages but cannot retrieve subscriber chart/signal data.
 - Pending, expired, and suspended users receive server-side 403/unauthorised responses for subscriber APIs.
 - Only an admin can approve/reject manual payments and alter subscription dates.
-- Approved monthly subscriber can access all ten instrument workspaces.
+- Approved monthly subscriber can access all seven instrument workspaces.
 - Chart timeframes are shown as live only when the feed supplies fresh, validated candles.
 - Each signal shows entry/entry zone, SL, TP1–TP3 where applicable, risk/reward, rationale, timestamp, and lifecycle state.
 - Telegram messages reach only verified, active subscribers who opted in; duplicate lifecycle messages are suppressed.

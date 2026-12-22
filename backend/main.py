@@ -28,8 +28,8 @@ QUOTE_MAX_AGE_SECONDS = 90
 CANDLE_MAX_AGE_SECONDS = 172800
 TIMEFRAME_MAX_AGE = {"M1": 180, "M3": 360, "M5": 600, "M15": 1800, "M30": 3600, "H1": 7200, "H2": 14400, "H4": 28800, "H8": 57600, "D1": 172800}
 TIMEFRAME_MINUTES = {"M1": 1, "M3": 3, "M5": 5, "M15": 15, "M30": 30, "H1": 60, "H2": 120, "H4": 240, "H8": 480, "D1": 1440}
-SYMBOLS = ["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash", "US500Cash", "NETH25Cash", "OILCash"]
-SYMBOL_NAMES = {"GOLD":"Gold", "SILVER":"Silver", "BTCUSD":"Bitcoin / US Dollar", "ETHUSD":"Ethereum / US Dollar", "GER40Cash":"Germany 40 Cash", "US100Cash":"US 100 Cash", "US30Cash":"Wall Street 30 Cash", "US500Cash":"US 500 Cash", "NETH25Cash":"Netherlands 25 Cash", "OILCash":"WTI Oil Cash"}
+SYMBOLS = ["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash"]
+SYMBOL_NAMES = {"GOLD":"Gold", "SILVER":"Silver", "BTCUSD":"Bitcoin / US Dollar", "ETHUSD":"Ethereum / US Dollar", "GER40Cash":"Germany 40 Cash", "US100Cash":"US 100 Cash", "US30Cash":"Wall Street 30 Cash"}
 latest_quotes: dict[str, dict] = {}
 latest_candles: dict[str, dict[str, list[dict]]] = {}
 
@@ -45,7 +45,7 @@ class MarketStatus(BaseModel):
 
 
 class QuoteUpdate(BaseModel):
-    symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash", "US500Cash", "NETH25Cash", "OILCash"]
+    symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash"]
     bid: float = Field(gt=0)
     ask: float = Field(gt=0)
     time_utc: datetime
@@ -54,7 +54,7 @@ class QuoteUpdate(BaseModel):
 class QuoteBatch(BaseModel):
     environment: Literal["demo"]
     broker_server: str
-    quotes: list[QuoteUpdate] = Field(min_length=1, max_length=10)
+    quotes: list[QuoteUpdate] = Field(min_length=1, max_length=7)
 
 
 class Candle(BaseModel):
@@ -66,7 +66,7 @@ class Candle(BaseModel):
 
 
 class CandleSeries(BaseModel):
-    symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash", "US500Cash", "NETH25Cash", "OILCash"]
+    symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash"]
     timeframe: Literal["M1", "M3", "M5", "M15", "M30", "H1", "H2", "H4", "H8", "D1"]
     candles: list[Candle] = Field(min_length=50, max_length=300)
 
@@ -74,7 +74,7 @@ class CandleSeries(BaseModel):
 class CandleBatch(BaseModel):
     environment: Literal["demo"]
     broker_server: str
-    series: list[CandleSeries] = Field(min_length=1, max_length=100)
+    series: list[CandleSeries] = Field(min_length=1, max_length=70)
 
 
 def authorize_bridge(authorization: str | None):

@@ -17,7 +17,7 @@ BRIDGE_TOKEN = os.getenv("MT5_BRIDGE_TOKEN", "")
 SERVER = "XMGlobalMU-MT5 2"
 SYMBOLS = [
     "GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash",
-    "US100Cash", "US30Cash", "US500Cash", "NETH25Cash", "OILCash",
+    "US100Cash", "US30Cash",
 ]
 TIMEFRAMES = {
     "M1": mt5.TIMEFRAME_M1, "M3": mt5.TIMEFRAME_M3, "M5": mt5.TIMEFRAME_M5,
@@ -84,7 +84,7 @@ def main():
                 )
                 response.raise_for_status()
             if series:
-                # Endpoint accepts up to 100 series: ten instruments x ten timeframes.
+                # Endpoint accepts up to 70 series: seven instruments x ten timeframes.
                 response = session.post(
                     API_URL + "/internal/mt5/candles",
                     json={"environment": "demo", "broker_server": SERVER, "series": series},
