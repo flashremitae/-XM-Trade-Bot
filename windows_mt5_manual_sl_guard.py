@@ -101,6 +101,14 @@ def inspect_manual_positions():
             continue
 
         stop, loss, reason = protective_stop(position, info, tick, float(account.equity), RISK_PERCENT)
+        if stop is not None:
+            order_type = mt5.ORDER_TYPE_BUY if position.type == mt5.POSITION_TYPE_BUY else mt5.ORDER_TYPE_SELL
+            broker_profit = mt5.order_calc_profit(order_type, position.symbol, float(position.volume), float(position.price_open), float(stop))
+            budget = float(account.equity) * RISK_PERCENT / 100.0
+            if broker_profit is None or abs(float(broker_profit)) > budget + max(0.01, budget * 0.001):
+                stop, loss, reason = None, 0.0, "MT5_order_calc_profit_unavailable_or_over_budget"
+            else:
+                loss = abs(float(broker_profit))
         if stop is None:
             print(f"ALERT: {position.symbol} ticket {position.ticket}: cannot safely set SL ({reason}); manual action required.")
             continue
