@@ -38,18 +38,12 @@ app.add_middleware(
 QUOTE_MAX_AGE_SECONDS = 90
 CANDLE_MAX_AGE_SECONDS = 172800
 TIMEFRAME_MAX_AGE = {
-    "M15": 1800,
-    "M30": 3600,
-    "H1": 7200,
-    "H4": 28800,
-    "D1": 172800,
+    "M1": 180, "M3": 360, "M5": 600, "M15": 1800, "M30": 3600,
+    "H1": 7200, "H2": 14400, "H4": 28800, "H8": 57600, "D1": 172800,
 }
 TIMEFRAME_MINUTES = {
-    "M15": 15,
-    "M30": 30,
-    "H1": 60,
-    "H4": 240,
-    "D1": 1440,
+    "M1": 1, "M3": 3, "M5": 5, "M15": 15, "M30": 30,
+    "H1": 60, "H2": 120, "H4": 240, "H8": 480, "D1": 1440,
 }
 SYMBOLS = ["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash"]
 SYMBOL_NAMES = {"GOLD":"Gold", "SILVER":"Silver", "BTCUSD":"Bitcoin / US Dollar", "ETHUSD":"Ethereum / US Dollar", "GER40Cash":"Germany 40 Cash", "US100Cash":"US 100 Cash", "US30Cash":"Wall Street 30 Cash"}
