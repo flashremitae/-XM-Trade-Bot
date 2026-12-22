@@ -396,7 +396,7 @@ def chart_data(symbol: str, timeframe: str = "M15", include_history: bool = Fals
     daily_candles = latest_candles.get(symbol, {}).get("D1", [])
     daily_fresh = bool(
         daily_candles
-        and 0 <= (now - daily_candles[-1]["time_utc"]).total_seconds() <= TIMEFRAME_MAX_AGE["D1"]
+        and (include_history or 0 <= (now - daily_candles[-1]["time_utc"]).total_seconds() <= TIMEFRAME_MAX_AGE["D1"])
     )
     pivots = None
     if daily_fresh:
