@@ -37,5 +37,17 @@ class GuardianAlertRouteTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 422)
 
 
+    def test_non_five_percent_limit_is_rejected(self):
+        with self.assertRaises(ValueError):
+            main.GuardianAlert(
+                status="breached",
+                equity=1000.0,
+                floating_loss=100.0,
+                threshold=100.0,
+                remaining=0.0,
+                limit_percent=10.0,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
