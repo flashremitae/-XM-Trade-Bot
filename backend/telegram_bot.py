@@ -299,12 +299,11 @@ def _handle_update(update: dict):
         chat_id = str(chat.get("id", ""))
         if message.get("from", {}).get("id") is not None:
             sender_id = str(message["from"]["id"])
-            if chat.get("type") == "private" and sender_id == chat_id:
+            if chat.get("type") == "private" and sender_id == chat_id and (text.startswith("/start") or text.startswith("/panel")):
                 with closing(_db()) as conn:
                     conn.execute("INSERT OR IGNORE INTO subscribers(chat_id,kind) VALUES(?,?)", (chat_id, "personal"))
                     conn.commit()
-                if text.startswith("/start") or text.startswith("/panel"):
-                    _send_panel(chat_id)
+                _send_panel(chat_id)
         if update.get("channel_post") and text.startswith("/link") and chat.get("type") == "channel":
             _set_setting("channel_id", chat_id)
             _send_message(chat_id, "Telegram channel linked. Owner global switches control channel notifications.")
