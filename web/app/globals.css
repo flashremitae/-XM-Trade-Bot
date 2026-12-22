@@ -17,9 +17,12 @@
 .xmMarketPrice{color:#b8c8dc;font-size:13px;font-weight:700}
 .xmChartFrame{margin-top:12px;border:1px solid #263850;border-radius:14px;background:#071426;overflow:hidden}
 .xmChartMeta{display:flex;justify-content:space-between;gap:12px;padding:12px 15px;color:#9fb2ca;font-size:11px;font-weight:800;letter-spacing:.08em}
-.xmChartScroll{width:100%;overflow-x:auto}
-.xmChartScroll svg{display:block;width:100%;min-width:680px;height:auto}
-.xmChartEmpty{min-height:260px;display:grid;place-items:center;padding:24px;text-align:center;color:#b8c8dc}
+.xmChartScroll{width:100%;position:relative;overflow:hidden}
+.tvChartCanvas{width:100%;height:470px;min-width:0}
+.xmChartEmpty{position:absolute;inset:0;min-height:260px;display:grid;place-items:center;padding:24px;text-align:center;color:#b8c8dc;background:#071426dd;pointer-events:none}
+.xmChartScroll:has(.tvChartCanvas:not(:empty)) .xmChartEmpty{background:#071426dd}
 .xmOverlayLegend{display:flex;flex-wrap:wrap;gap:14px;padding:12px 2px;color:#aebed1;font-size:11px}
 .xmUpdated{padding:10px 0;color:#8498b1;font-size:11px}
 @media(max-width:760px){.xmMarketPrice{font-size:11px}.xmChartMeta{font-size:10px}.xmOverlayLegend{gap:8px}}
+
+@media(max-width:760px){.tvChartCanvas{height:390px}}
