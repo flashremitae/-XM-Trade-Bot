@@ -431,7 +431,7 @@ def chart_data(symbol: str, timeframe: str = "M15", x_web_api_token: str | None 
     quote = latest_quotes.get(symbol)
     quote_fresh = bool(quote and 0 <= (now - quote["time_utc"]).total_seconds() <= QUOTE_MAX_AGE_SECONDS)
     candle_fresh = bool(candles and 0 <= (now - candles[-1]["time_utc"]).total_seconds() <= TIMEFRAME_MAX_AGE[timeframe])
-    if not candle_fresh:
+    if not candle_fresh or not quote_fresh:
         # Public reference-data fallback is chart-only. It is never copied into
         # latest_quotes/latest_candles, Supabase XM history, or the signal engine.
         external = fetch_biquote_chart(symbol, timeframe)
@@ -479,11 +479,12 @@ def chart_data(symbol: str, timeframe: str = "M15", x_web_api_token: str | None 
                 "signals_enabled_for_source": False,
             }
 
-        return {"symbol": symbol, "timeframe": timeframe, "status": "DATA_UNAVAILABLE",
-                "reason": "XM MT5 data is stale and BiQuote reference data is unavailable or stale.",
-                "candles": [], "quote": None, "pivots": None, "fibonacci": None,
-                "source": "No fresh market-data source",
-                "order_execution_enabled": False}
+        if not candle_fresh:
+            return {"symbol": symbol, "timeframe": timeframe, "status": "DATA_UNAVAILABLE",
+                    "reason": "XM MT5 data is stale and BiQuote reference data is unavailable or stale.",
+                    "candles": [], "quote": None, "pivots": None, "fibonacci": None,
+                    "source": "No fresh market-data source",
+                    "order_execution_enabled": False}
     closes = [c["close"] for c in candles]
     trend = "UNKNOWN"
     fib = None
