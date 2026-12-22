@@ -15,7 +15,6 @@ const timeframes = [
   { label: "2H", value: "H2" }, { label: "4H", value: "H4" }, { label: "8H", value: "H8" },
   { label: "1D", value: "D1" },
 ];
-type Candle = { time_utc: string; open: number; high: number; low: number; close: number };
 type ChartData = {
   status: string;
   reason?: string;
@@ -29,14 +28,6 @@ type ChartData = {
   fibonacci?: { direction?: string; retracements?: Record<string, number> } | null;
 };
 type Signal = { symbol: string; timeframe: string; status: string; direction?: string; entry?: number | null; stop_loss?: number | null; take_profits?: number[]; risk_reward?: number[] };
-
-function formatTime(value: string, timeframe: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(undefined, timeframe === "D1"
-    ? { year: "numeric", month: "short", day: "2-digit" }
-    : { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(date);
-}
 
 export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: string; isAdmin: boolean }) {
   const [selected, setSelected] = useState("GOLD");
@@ -84,10 +75,10 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
     <aside className="workspaceSidebar">
       <div className="sidebarCaption">INSTRUMENTS</div>
       {instruments.map(item => <button key={item.symbol} className={selected === item.symbol ? "marketChoice active" : "marketChoice"} onClick={() => setSelected(item.symbol)}><span><b>{item.symbol}</b><small>{item.name}</small></span><i>↗</i></button>)}
-      <div className="sidebarNote">Chart access requires an approved, active subscription or administrator access. Reference-feed prices are labelled separately from XM MT5 data.</div>
+      <div className="sidebarNote">Chart access requires an approved, active subscription or administrator access. TradingView provides the visible chart; verified XM MT5 data controls whether our signals are available.</div>
     </aside>
     <section className="chartMain">
-      <div className="chartHeader"><div><div className="eyebrow">PRICE CHART</div><h1>{market.symbol} <span>· {market.name}</span></h1></div><div className="xmMarketPrice">{current ? `Bid ${current.bid} / Ask ${current.ask}` : "LIVE QUOTE UNAVAILABLE"}</div></div>
+      <div className="chartHeader"><div><div className="eyebrow">PRICE CHART</div><h1>{market.symbol} <span>· {market.name}</span></h1></div><div className="xmMarketPrice">{current ? `XM MT5 · Bid ${current.bid} / Ask ${current.ask}` : "LIVE QUOTE UNAVAILABLE"}</div></div>
       <div className="timeframeBar" aria-label="Chart timeframe">{timeframes.map(frame => <button key={frame.value} className={timeframe === frame.value ? "chosen" : ""} onClick={() => setTimeframe(frame.value)}>{frame.label}</button>)}</div>
       <div className={chartExpanded ? "xmChartFrame isExpanded" : "xmChartFrame"}>
         <div className="xmChartMeta"><span>{sourceLabel}</span><span className="xmChartMetaActions"><span>{timeframe}</span><button type="button" onClick={() => setChartExpanded(value => !value)} aria-label={chartExpanded ? "Close expanded chart" : "Expand chart"}>{chartExpanded ? "Close chart ✕" : "Expand chart ⛶"}</button></span></div>
