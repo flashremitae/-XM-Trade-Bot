@@ -133,7 +133,8 @@ def _panel_text() -> str:
 
 
 def _send_panel(chat_id: str):
-    result = _api("sendMessage", {"chat_id": chat_id, "text": _panel_text(), "reply_markup": _keyboard(_subscriber_prefs(chat_id))})
+    panel_prefs = _prefs() if chat_id == _owner_id() else _subscriber_prefs(chat_id)
+    result = _api("sendMessage", {"chat_id": chat_id, "text": _panel_text(), "reply_markup": _keyboard(panel_prefs)})
     with closing(_db()) as conn:
         conn.execute("INSERT INTO panels(chat_id,message_id) VALUES(?,?) ON CONFLICT(chat_id) DO UPDATE SET message_id=excluded.message_id", (chat_id, result["message_id"]))
         conn.commit()
@@ -141,7 +142,8 @@ def _send_panel(chat_id: str):
 
 def _refresh_panel(chat_id: str, message_id: int):
     try:
-        _api("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": message_id, "reply_markup": _keyboard(_subscriber_prefs(chat_id))})
+        panel_prefs = _prefs() if chat_id == _owner_id() else _subscriber_prefs(chat_id)
+        _api("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": message_id, "reply_markup": _keyboard(panel_prefs)})
     except Exception:
         log.exception("Could not refresh a Telegram subscriber panel")
 
@@ -292,13 +294,11 @@ def _handle_update(update: dict):
         chat_id = str(chat.get("id", ""))
         if message.get("from", {}).get("id") is not None:
             sender_id = str(message["from"]["id"])
-            if owner and sender_id == owner and chat.get("type") == "private":
+            if chat.get("type") == "private" and sender_id == chat_id:
                 with closing(_db()) as conn:
                     conn.execute("INSERT OR IGNORE INTO subscribers(chat_id,kind) VALUES(?,?)", (chat_id, "personal"))
                     conn.commit()
-                if text.startswith("/start"):
-                    _send_panel(chat_id)
-                elif text.startswith("/panel"):
+                if text.startswith("/start") or text.startswith("/panel"):
                     _send_panel(chat_id)
         if update.get("channel_post") and text.startswith("/link") and chat.get("type") == "channel":
             _set_setting("channel_id", chat_id)
@@ -310,18 +310,27 @@ def _handle_update(update: dict):
         callback_id = callback.get("id")
         message = callback.get("message", {})
         chat_id = str(message.get("chat", {}).get("id", ""))
+        chat = message.get("chat", {})
         data = callback.get("data", "")
-        if not owner or sender_id != owner:
-            _api("answerCallbackQuery", {"callback_query_id": callback_id, "text": "Not authorised"})
+        if chat.get("type") != "private" or sender_id != chat_id:
+            _api("answerCallbackQuery", {"callback_query_id": callback_id, "text": "Use your private bot chat to change preferences"})
             return
         if data.startswith("toggle:"):
             key = data.split(":", 1)[1]
             if key in DEFAULTS:
-                prefs = _prefs()
-                prefs[key] = not prefs[key]
-                _save_prefs(prefs)
-                _refresh_all_panels(prefs)
-                _api("answerCallbackQuery", {"callback_query_id": callback_id, "text": f"{key.upper()} {'ON' if prefs[key] else 'OFF'}"})
+                if owner and sender_id == owner:
+                    prefs = _prefs()
+                    prefs[key] = not prefs[key]
+                    _save_prefs(prefs)
+                    response = "GLOBAL "
+                else:
+                    prefs = _subscriber_prefs(chat_id)
+                    prefs[key] = not prefs[key]
+                    _save_subscriber_pref(chat_id, key, prefs[key])
+                    response = "Your "
+                _refresh_panel(chat_id, message.get("message_id"))
+                result_text = "{}{} {}".format(response, key.upper(), "ON" if prefs[key] else "OFF")
+                _api("answerCallbackQuery", {"callback_query_id": callback_id, "text": result_text})
         elif data == "status":
             try:
                 _send_message(chat_id, _status_text())
