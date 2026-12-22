@@ -277,7 +277,7 @@ def main():
     for internal_symbol, candidates in INSTRUMENTS.items():
         result = check_symbol(base_url, internal_symbol, candidates, run_started)
         report["existing_instruments"][internal_symbol] = result
-        best = result["candidates_tested"][-1]
+        best = next(x for x in result["candidates_tested"] if x["provider_symbol"] == result["candidate_with_most_data"])
         quote_ok = best["quote"]["available"]
         frames = [tf for tf, data in best["candles"].items() if data["available"]]
         print(f"{internal_symbol:12} -> {best['provider_symbol']:12} quote={'YES' if quote_ok else 'NO ':3} candles={','.join(frames) if frames else 'NONE'}")
