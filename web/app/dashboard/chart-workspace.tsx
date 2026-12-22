@@ -9,7 +9,7 @@ const instruments = [
   { symbol: "US30Cash", name: "Wall Street 30" },
 ];
 const timeframes = [
-  { label: "15m", value: "M15" }, { label: "1H", value: "H1" },
+  { label: "15m", value: "M15" }, { label: "30m", value: "M30" }, { label: "1H", value: "H1" }, { label: "4H", value: "H4" }, { label: "1D", value: "D1" },
 ];
 type Candle = { time_utc: string; open: number; high: number; low: number; close: number };
 type ChartData = {
@@ -76,6 +76,8 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
   }, [selected, timeframe]);
   const signal = signals.find(item => item.symbol === selected && item.timeframe === timeframe);
   const current = data?.quote;
+  const trendFrames = [{label:"M15",value:"M15"},{label:"M30",value:"M30"},{label:"H1",value:"H1"},{label:"H4",value:"H4"},{label:"D1",value:"D1"}].map(frame => ({...frame, signal: signals.find(item => item.symbol === selected && item.timeframe === frame.value)}));
+  const level = (value?: number) => value == null ? "—" : value.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:5});
   return <div className="workspace">
     <aside className="workspaceSidebar">
       <div className="sidebarCaption">INSTRUMENTS</div>
@@ -90,6 +92,8 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
         <PriceChart data={data} signal={signal}/>
       </div>
       <div className="xmOverlayLegend"><span>— Standard pivot levels</span><span>– – Automatic Fibonacci</span><span>— Entry / SL / TP</span></div>
+      <section className="trendPanel"><div className="trendPanelHeading"><b>MULTI-TIMEFRAME TREND</b><small>Based on verified closed XM MT5 candles</small></div><div className="trendGrid">{trendFrames.map(frame => <div className="trendCell" key={frame.value}><b>{frame.label}</b><strong className={frame.signal?.trend === "BULLISH" ? "trendBull" : frame.signal?.trend === "BEARISH" ? "trendBear" : "trendNeutral"}>{frame.signal?.trend ?? "UNKNOWN"}</strong><small>{frame.signal?.status ?? "WAITING FOR DATA"}</small></div>)}</div></section>
+      <section className="tradeLevels"><div className="trendPanelHeading"><b>TRADE LEVELS</b><small>Signal plan · not an executed trade</small></div><div className="tradeLevelGrid"><div><small>ENTRY</small><b>{level(signal?.entry)}</b></div><div><small>STOP LOSS</small><b className="trendBear">{level(signal?.stop_loss)}</b></div><div><small>TAKE PROFIT</small><b className="trendBull">{level(signal?.take_profits?.[0])}</b></div><div><small>ACTUAL EXIT</small><b>—</b></div></div><p>Actual exit price and time will appear only after a broker-confirmed position close is recorded.</p></section>
       <div className="signalEmpty"><span className="amberDot"/> {signal?.status ?? "WAITING FOR VERIFIED SETUP"}<p>{signal ? `${signal.direction} · ${signal.timeframe} · Entry ${signal.entry ?? "—"} · SL ${signal.stop_loss ?? "—"} · TP ${(signal.take_profits ?? []).join(" / ") || "—"}` : "No confirmed setup is available for this instrument and timeframe. The chart will not invent trade levels."}</p></div>
       <div className="chartDisclosure">Chart candles and overlays use XM MT5 data only. If a timeframe feed is missing or stale, the chart displays DATA UNAVAILABLE rather than another broker's price.</div>
       <div className="xmUpdated">Last refresh: {updated ? new Date(updated).toLocaleTimeString() : "—"} · Auto-refresh 10 seconds · Order execution disabled</div>

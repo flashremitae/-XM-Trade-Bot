@@ -76,7 +76,7 @@ class Candle(BaseModel):
 
 class CandleSeries(BaseModel):
     symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash"]
-    timeframe: Literal["M15", "H1", "D1"]
+    timeframe: Literal["M15", "M30", "H1", "H4", "D1"]
     candles: list[Candle] = Field(min_length=50, max_length=300)
 
 
@@ -241,7 +241,7 @@ def signals(x_web_api_token: str | None = Header(default=None)):
     output = []
     for symbol in SYMBOLS:
         frames = latest_candles.get(symbol, {})
-        for timeframe in ("M15", "H1"):
+        for timeframe in ("M15", "M30", "H1", "H4", "D1"):
             max_age = TIMEFRAME_MAX_AGE[timeframe]
             candles = frames.get(timeframe, [])
             item = {
@@ -302,7 +302,7 @@ def chart_data(symbol: str, timeframe: str = "M15", x_web_api_token: str | None 
     authorize_web_api(x_web_api_token)
     if symbol not in SYMBOLS:
         raise HTTPException(status_code=404, detail="Unknown instrument")
-    if timeframe not in ("M15", "H1"):
+    if timeframe not in TIMEFRAME_MAX_AGE:
         raise HTTPException(status_code=422, detail="Unsupported timeframe")
     now = datetime.now(timezone.utc)
     candles = latest_candles.get(symbol, {}).get(timeframe, [])
