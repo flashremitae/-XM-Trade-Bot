@@ -4,7 +4,7 @@ The current full-market bridge is `windows_mt5_bridge.py` in the repository root
 
 ## What the current bridge sends
 
-- XM demo quotes (bid/ask) for GOLD, SILVER, BTCUSD, ETHUSD, GER40Cash, US100Cash, US30Cash, US500Cash, NETH25Cash and OILCash.
+- XM demo quotes (bid/ask) for GOLD, SILVER, BTCUSD, ETHUSD, GER40Cash, US100Cash and US30Cash.
 - Completed OHLC candles for M1, M3, M5, M15, M30, H1, H2, H4, H8 and D1.
 - The still-forming MT5 candle is deliberately excluded so automated setups use completed bars only.
 - Read-only market data only. It contains no order placement, modification or close calls.
