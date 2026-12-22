@@ -31,6 +31,7 @@ def _db():
     conn = sqlite3.connect(DB_PATH)
     conn.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS subscribers (chat_id TEXT PRIMARY KEY, kind TEXT NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS subscriber_preferences (chat_id TEXT NOT NULL, key TEXT NOT NULL, value INTEGER NOT NULL, PRIMARY KEY(chat_id, key))" )
     conn.execute("CREATE TABLE IF NOT EXISTS panels (chat_id TEXT PRIMARY KEY, message_id INTEGER NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS sent_signal_events (event_key TEXT PRIMARY KEY, sent_at TEXT NOT NULL)")
     conn.commit()
@@ -56,6 +57,35 @@ def _prefs() -> dict[str, bool]:
 
 def _save_prefs(prefs: dict[str, bool]):
     _set_setting("preferences", json.dumps(prefs))
+
+
+def _subscriber_prefs(chat_id: str) -> dict[str, bool]:
+    with closing(_db()) as conn:
+        rows = conn.execute("SELECT key, value FROM subscriber_preferences WHERE chat_id=?", (str(chat_id),)).fetchall()
+    saved = {key: bool(value) for key, value in rows}
+    return {key: saved.get(key, default) for key, default in DEFAULTS.items()}
+
+
+def _save_subscriber_pref(chat_id: str, key: str, value: bool):
+    if key not in DEFAULTS:
+        raise ValueError("Unknown Telegram preference")
+    with closing(_db()) as conn:
+        conn.execute("INSERT INTO subscriber_preferences(chat_id,key,value) VALUES(?,?,?) ON CONFLICT(chat_id,key) DO UPDATE SET value=excluded.value", (str(chat_id), key, int(bool(value))))
+        conn.commit()
+
+
+def _subscriber_allowed(chat_id: str, category: str, symbol: str | None = None) -> bool:
+    prefs = _subscriber_prefs(chat_id)
+    if category in DEFAULTS and not prefs.get(category, False):
+        return False
+    if category in ("scalping", "positional") and not prefs.get("signals", False):
+        return False
+    symbol = str(symbol or "").upper()
+    if symbol in ("GOLD", "XAUUSD") and not prefs["gold"]:
+        return False
+    if symbol in ("BTC", "BTCUSD") and not prefs["btc"]:
+        return False
+    return True
 
 
 def _owner_id() -> str:
@@ -103,20 +133,17 @@ def _panel_text() -> str:
 
 
 def _send_panel(chat_id: str):
-    result = _api("sendMessage", {"chat_id": chat_id, "text": _panel_text(), "reply_markup": _keyboard(_prefs())})
+    result = _api("sendMessage", {"chat_id": chat_id, "text": _panel_text(), "reply_markup": _keyboard(_subscriber_prefs(chat_id))})
     with closing(_db()) as conn:
         conn.execute("INSERT INTO panels(chat_id,message_id) VALUES(?,?) ON CONFLICT(chat_id) DO UPDATE SET message_id=excluded.message_id", (chat_id, result["message_id"]))
         conn.commit()
 
 
-def _refresh_all_panels(prefs: dict[str, bool]):
-    with closing(_db()) as conn:
-        panels = conn.execute("SELECT chat_id,message_id FROM panels").fetchall()
-    for panel_chat_id, message_id in panels:
-        try:
-            _api("editMessageReplyMarkup", {"chat_id": panel_chat_id, "message_id": message_id, "reply_markup": _keyboard(prefs)})
-        except Exception:
-            log.exception("Could not refresh a Telegram control panel")
+def _refresh_panel(chat_id: str, message_id: int):
+    try:
+        _api("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": message_id, "reply_markup": _keyboard(_subscriber_prefs(chat_id))})
+    except Exception:
+        log.exception("Could not refresh a Telegram subscriber panel")
 
 
 def _send_message(chat_id: str, text: str):
@@ -133,16 +160,18 @@ def _signal_badge(signal: dict) -> str:
     return "🟡 ⏸ WAIT • NO TRADE"
 
 
-def _broadcast(text: str, category: str) -> bool:
-    prefs = _prefs()
-    if category in ("gold", "btc", "signals", "scalping", "positional", "prices", "system") and not prefs.get(category, False):
+def _broadcast(text: str, category: str, symbol: str | None = None) -> bool:
+    # Owner-level settings remain global master switches; subscriber preferences only narrow delivery.
+    global_prefs = _prefs()
+    if category in DEFAULTS and not global_prefs.get(category, False):
         return False
-    if category in ("scalping", "positional") and not prefs.get("signals", False):
+    if category in ("scalping", "positional") and not global_prefs.get("signals", False):
         return False
     with closing(_db()) as conn:
         chats = conn.execute("SELECT chat_id FROM subscribers").fetchall()
+    targets = {str(row[0]) for row in chats if _subscriber_allowed(str(row[0]), category, symbol)}
     channel_id = os.getenv("TELEGRAM_CHANNEL_ID", "").strip() or _get_setting("channel_id")
-    targets = {row[0] for row in chats}
+    # Channels have no per-member preferences; owner-level switches govern them.
     if channel_id:
         targets.add(channel_id)
     if not targets:
@@ -348,7 +377,7 @@ async def _monitor_loop():
                         already_sent = conn.execute("SELECT 1 FROM sent_signal_events WHERE event_key=?", (event_key,)).fetchone()
                     if not already_sent:
                         try:
-                            delivered = _broadcast(_signal_alert_text(signal), category)
+                            delivered = _broadcast(_signal_alert_text(signal), category, signal.get("symbol"))
                             if delivered:
                                 with closing(_db()) as conn:
                                     conn.execute("INSERT OR IGNORE INTO sent_signal_events(event_key, sent_at) VALUES(?, ?)", (event_key, datetime.now(timezone.utc).isoformat()))
