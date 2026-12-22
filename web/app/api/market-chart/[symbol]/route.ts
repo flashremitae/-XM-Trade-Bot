@@ -57,7 +57,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sym
         const isFreshXm = payload.status === "CONNECTED" && !isBiQuote;
         const isHistoricalAdminData = includeHistory && payload.status === "HISTORICAL_DATA" && !isBiQuote;
         if (hasCandles && (isFreshXm || isBiQuote || isHistoricalAdminData)) {
-          return NextResponse.json(isBiQuote ? referenceOnly(payload) : payload, {
+          return NextResponse.json(isBiQuote ? referenceOnly(payload as Record<string, unknown>) : payload, {
             headers: { "Cache-Control": "no-store" },
           });
         }
