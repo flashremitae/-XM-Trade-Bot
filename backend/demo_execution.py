@@ -96,6 +96,8 @@ def evaluate_entry_gate(
     daily_loss_amount: Any,
     day_start_equity: Any,
     open_position_count: int,
+    retest_confirmed: bool = False,
+    retest_zone_valid: bool = False,
     policy: RiskPolicy = DEFAULT_POLICY,
 ) -> dict[str, Any]:
     """Fail-closed policy check. It never enables execution by itself."""
@@ -110,6 +112,10 @@ def evaluate_entry_gate(
         reasons.append("Quote or completed candle data is stale")
     if not closed_candle_signal:
         reasons.append("No confirmed signal from a completed candle")
+    if not retest_zone_valid:
+        reasons.append("Price has not retested the strategy entry zone")
+    if not retest_confirmed:
+        reasons.append("Retest reaction is not confirmed; do not chase price")
     if not stop_loss_present:
         reasons.append("Protective stop-loss is required")
     rr = _d(reward_risk, "reward_risk")
