@@ -4,6 +4,7 @@
 - Adds broker-specification-based position sizing using tick size, loss tick value, volume minimum/maximum and volume step.
 - Rounds volume DOWN and rejects a broker minimum lot if it would exceed the 0.5% equity risk budget.
 - Adds fail-closed entry gates for DEMO account mode, exact XM server, XM-only fresh data, closed-candle signal, mandatory SL, minimum 1.5 reward/risk, 2% daily loss lockout and maximum two concurrent positions.
+- Requires every strategy to define a valid retest zone and confirm the price reaction after the retest. No market-chasing/FOMO entries: if price runs without a valid retest, skip the trade. Strategy-specific adapters must define the zone and confirmation pattern; the shared execution gate blocks entries unless both are true.
 - Keeps the 5% aggregate floating-loss guard dynamic from current equity and alert-only. It cannot close or modify positions.
 - Both demo and live execution switches default to false; live execution is hard-rejected.
 
