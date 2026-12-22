@@ -37,7 +37,6 @@ function PriceChart({ data, timeframe, expanded }: { data: ChartData | null; tim
   const [zoom, setZoom] = useState(1);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const candles = data?.candles ?? [];
-  useEffect(() => { setSelectedTime(null); setZoom(1); }, [data, timeframe]);
   const count = Math.max(25, Math.min(candles.length, Math.round(150 / zoom)));
   const visible = candles.slice(-count);
   const selected = visible.find(c => c.time_utc === selectedTime) ?? visible[visible.length - 1];
