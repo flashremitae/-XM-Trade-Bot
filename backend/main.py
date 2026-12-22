@@ -44,7 +44,7 @@ QUOTE_MAX_AGE_SECONDS = 90
 CANDLE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60  # Keep enough H1 history; chart freshness is checked separately.
 TIMEFRAME_MAX_AGE = {"M1": 180, "M3": 360, "M5": 600, "M15": 1800, "M30": 3600, "H1": 7200, "H2": 14400, "H4": 28800, "H8": 57600, "D1": 172800}
 TIMEFRAME_MINUTES = {"M1": 1, "M3": 3, "M5": 5, "M15": 15, "M30": 30, "H1": 60, "H2": 120, "H4": 240, "H8": 480, "D1": 1440}
-XM_HISTORY_TIMEFRAMES = ("M15", "H1", "D1")
+XM_HISTORY_TIMEFRAMES = tuple(TIMEFRAME_MAX_AGE.keys())
 SYMBOLS = ["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash"]
 SYMBOL_NAMES = {"GOLD":"Gold", "SILVER":"Silver", "BTCUSD":"Bitcoin / US Dollar", "ETHUSD":"Ethereum / US Dollar", "GER40Cash":"Germany 40 Cash", "US100Cash":"US 100 Cash", "US30Cash":"Wall Street 30 Cash"}
 latest_quotes: dict[str, dict] = {}
@@ -319,7 +319,7 @@ def signals(x_web_api_token: str | None = Header(default=None)):
 
 
 @app.get("/api/chart/{symbol}")
-def chart_data(symbol: str, timeframe: str = "M15", x_web_api_token: str | None = Header(default=None)):
+def chart_data(symbol: str, timeframe: str = "M15", include_history: bool = False, x_web_api_token: str | None = Header(default=None)):
     authorize_web_api(x_web_api_token)
     if symbol not in SYMBOLS:
         raise HTTPException(status_code=404, detail="Unknown instrument")
@@ -406,11 +406,12 @@ def chart_data(symbol: str, timeframe: str = "M15", x_web_api_token: str | None 
         pivots = {"PP": pp, "R1": 2*pp-low, "S1": 2*pp-high,
                   "R2": pp+(high-low), "S2": pp-(high-low),
                   "R3": high+2*(pp-low), "S3": low-2*(high-pp)}
-    return {"symbol": symbol, "timeframe": timeframe, "status": "CONNECTED" if quote_fresh else "PARTIAL_DATA",
+    return {"symbol": symbol, "timeframe": timeframe, "status": ("CONNECTED" if quote_fresh else "PARTIAL_DATA") if candle_fresh else ("HISTORICAL_DATA" if include_history and candles else "DATA_UNAVAILABLE"),
             "trend": trend, "candles": candles,
             "quote": {"bid": quote["bid"], "ask": quote["ask"], "time_utc": quote["time_utc"]} if quote_fresh else None,
             "pivots": {k: round(v, 8) for k, v in pivots.items()} if pivots else None,
-            "fibonacci": fib, "source": "XM MT5 demo feed (read-only)",
+            "fibonacci": fib, "source": "XM MT5 demo feed (read-only)" if candle_fresh else "Stored XM MT5 historical candles",
+            "historical": not candle_fresh,
             "order_execution_enabled": False}
 
 
