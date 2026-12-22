@@ -91,5 +91,53 @@ class TelegramSignalTests(unittest.TestCase):
                     self.assertFalse(telegram_bot._broadcast("test", "scalping"))
 
 
+    def test_subscriber_preferences_are_independent_and_default_positional_off(self):
+        first = telegram_bot._subscriber_prefs("1001")
+        second = telegram_bot._subscriber_prefs("1002")
+        self.assertFalse(first["positional"])
+        self.assertTrue(first["gold"])
+        telegram_bot._save_subscriber_pref("1001", "gold", False)
+        telegram_bot._save_subscriber_pref("1001", "positional", True)
+        self.assertFalse(telegram_bot._subscriber_prefs("1001")["gold"])
+        self.assertTrue(telegram_bot._subscriber_prefs("1001")["positional"])
+        self.assertTrue(telegram_bot._subscriber_prefs("1002")["gold"])
+        self.assertFalse(telegram_bot._subscriber_prefs("1002")["positional"])
+
+    def test_broadcast_respects_each_subscriber_symbol_and_mode_preferences(self):
+        with telegram_bot._db() as conn:
+            conn.executemany("INSERT INTO subscribers(chat_id,kind) VALUES(?,?)", [("1001", "personal"), ("1002", "personal")])
+        telegram_bot._save_subscriber_pref("1001", "gold", False)
+        telegram_bot._save_subscriber_pref("1002", "positional", True)
+        sent = []
+        with patch.object(telegram_bot, "_prefs", return_value=telegram_bot.DEFAULTS.copy()):
+            with patch.object(telegram_bot, "_get_setting", return_value=""):
+                with patch.dict(os.environ, {"TELEGRAM_CHANNEL_ID": ""}):
+                    with patch.object(telegram_bot, "_send_message", side_effect=lambda chat, body: sent.append(chat)):
+                        self.assertTrue(telegram_bot._broadcast("gold scalping", "scalping", "GOLD"))
+                        self.assertEqual(sent, ["1002"])
+                        sent.clear()
+                        self.assertTrue(telegram_bot._broadcast("gold positional", "positional", "GOLD"))
+                        self.assertEqual(sent, ["1002"])
+
+    def test_subscriber_can_disable_all_strategy_alerts_without_affecting_other_subscribers(self):
+        with telegram_bot._db() as conn:
+            conn.executemany("INSERT INTO subscribers(chat_id,kind) VALUES(?,?)", [("2001", "personal"), ("2002", "personal")])
+        telegram_bot._save_subscriber_pref("2001", "signals", False)
+        self.assertFalse(telegram_bot._subscriber_allowed("2001", "scalping", "SILVER"))
+        self.assertTrue(telegram_bot._subscriber_allowed("2002", "scalping", "SILVER"))
+
+    def test_owner_global_preferences_remain_master_gate(self):
+        with telegram_bot._db() as conn:
+            conn.execute("INSERT INTO subscribers(chat_id,kind) VALUES(?,?)", ("3001", "personal"))
+        global_off = telegram_bot.DEFAULTS.copy()
+        global_off["scalping"] = False
+        sent = []
+        with patch.object(telegram_bot, "_prefs", return_value=global_off):
+            with patch.object(telegram_bot, "_get_setting", return_value=""):
+                with patch.dict(os.environ, {"TELEGRAM_CHANNEL_ID": ""}):
+                    with patch.object(telegram_bot, "_send_message", side_effect=lambda chat, body: sent.append(chat)):
+                        self.assertFalse(telegram_bot._broadcast("blocked", "scalping", "GOLD"))
+        self.assertEqual(sent, [])
+
 if __name__ == "__main__":
     unittest.main()

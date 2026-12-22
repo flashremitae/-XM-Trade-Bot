@@ -31,6 +31,7 @@ def _db():
     conn = sqlite3.connect(DB_PATH)
     conn.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS subscribers (chat_id TEXT PRIMARY KEY, kind TEXT NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS subscriber_preferences (chat_id TEXT NOT NULL, key TEXT NOT NULL, value INTEGER NOT NULL, PRIMARY KEY(chat_id, key))" )
     conn.execute("CREATE TABLE IF NOT EXISTS panels (chat_id TEXT PRIMARY KEY, message_id INTEGER NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS sent_signal_events (event_key TEXT PRIMARY KEY, sent_at TEXT NOT NULL)")
     conn.commit()
@@ -58,6 +59,35 @@ def _save_prefs(prefs: dict[str, bool]):
     _set_setting("preferences", json.dumps(prefs))
 
 
+def _subscriber_prefs(chat_id: str) -> dict[str, bool]:
+    with closing(_db()) as conn:
+        rows = conn.execute("SELECT key, value FROM subscriber_preferences WHERE chat_id=?", (str(chat_id),)).fetchall()
+    saved = {key: bool(value) for key, value in rows}
+    return {key: saved.get(key, default) for key, default in DEFAULTS.items()}
+
+
+def _save_subscriber_pref(chat_id: str, key: str, value: bool):
+    if key not in DEFAULTS:
+        raise ValueError("Unknown Telegram preference")
+    with closing(_db()) as conn:
+        conn.execute("INSERT INTO subscriber_preferences(chat_id,key,value) VALUES(?,?,?) ON CONFLICT(chat_id,key) DO UPDATE SET value=excluded.value", (str(chat_id), key, int(bool(value))))
+        conn.commit()
+
+
+def _subscriber_allowed(chat_id: str, category: str, symbol: str | None = None) -> bool:
+    prefs = _subscriber_prefs(chat_id)
+    if category in DEFAULTS and not prefs.get(category, False):
+        return False
+    if category in ("scalping", "positional") and not prefs.get("signals", False):
+        return False
+    symbol = str(symbol or "").upper()
+    if symbol in ("GOLD", "XAUUSD") and not prefs["gold"]:
+        return False
+    if symbol in ("BTC", "BTCUSD") and not prefs["btc"]:
+        return False
+    return True
+
+
 def _owner_id() -> str:
     return os.getenv("TELEGRAM_OWNER_ID", "").strip()
 
@@ -81,8 +111,8 @@ def _api(method: str, payload: dict | None = None) -> dict:
 
 def _keyboard(prefs: dict[str, bool]) -> dict:
     rows = [
-        [{"text": f"GOLD alerts: {'ON' if prefs['gold'] else 'OFF'}", "callback_data": "toggle:gold"},
-         {"text": f"BTCUSD alerts: {'ON' if prefs['btc'] else 'OFF'}", "callback_data": "toggle:btc"}],
+        [{"text": f"GOLD signal alerts: {'ON' if prefs['gold'] else 'OFF'}", "callback_data": "toggle:gold"},
+         {"text": f"BTCUSD signal alerts: {'ON' if prefs['btc'] else 'OFF'}", "callback_data": "toggle:btc"}],
         [{"text": f"All strategy alerts: {'ON' if prefs['signals'] else 'OFF'}", "callback_data": "toggle:signals"}],
         [{"text": f"Scalping alerts: {'ON' if prefs['scalping'] else 'OFF'}", "callback_data": "toggle:scalping"},
          {"text": f"Positional alerts: {'ON' if prefs['positional'] else 'OFF'}", "callback_data": "toggle:positional"}],
@@ -97,26 +127,25 @@ def _panel_text() -> str:
     return (
         "XM TRADE BOT • DEMO MONITOR\n"
         "Use the switches below to control notifications.\n"
-        "GOLD/BTCUSD data requires your XM MT5 desktop bridge.\n"
+        "GOLD/BTCUSD switches filter strategy signals; 5-minute updates are combined market summaries.\n"
         "Order execution is permanently disabled in this monitor."
     )
 
 
 def _send_panel(chat_id: str):
-    result = _api("sendMessage", {"chat_id": chat_id, "text": _panel_text(), "reply_markup": _keyboard(_prefs())})
+    panel_prefs = _prefs() if chat_id == _owner_id() else _subscriber_prefs(chat_id)
+    result = _api("sendMessage", {"chat_id": chat_id, "text": _panel_text(), "reply_markup": _keyboard(panel_prefs)})
     with closing(_db()) as conn:
         conn.execute("INSERT INTO panels(chat_id,message_id) VALUES(?,?) ON CONFLICT(chat_id) DO UPDATE SET message_id=excluded.message_id", (chat_id, result["message_id"]))
         conn.commit()
 
 
-def _refresh_all_panels(prefs: dict[str, bool]):
-    with closing(_db()) as conn:
-        panels = conn.execute("SELECT chat_id,message_id FROM panels").fetchall()
-    for panel_chat_id, message_id in panels:
-        try:
-            _api("editMessageReplyMarkup", {"chat_id": panel_chat_id, "message_id": message_id, "reply_markup": _keyboard(prefs)})
-        except Exception:
-            log.exception("Could not refresh a Telegram control panel")
+def _refresh_panel(chat_id: str, message_id: int):
+    try:
+        panel_prefs = _prefs() if chat_id == _owner_id() else _subscriber_prefs(chat_id)
+        _api("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": message_id, "reply_markup": _keyboard(panel_prefs)})
+    except Exception:
+        log.exception("Could not refresh a Telegram subscriber panel")
 
 
 def _send_message(chat_id: str, text: str):
@@ -133,16 +162,23 @@ def _signal_badge(signal: dict) -> str:
     return "🟡 ⏸ WAIT • NO TRADE"
 
 
-def _broadcast(text: str, category: str) -> bool:
-    prefs = _prefs()
-    if category in ("gold", "btc", "signals", "scalping", "positional", "prices", "system") and not prefs.get(category, False):
+def _broadcast(text: str, category: str, symbol: str | None = None) -> bool:
+    # Owner-level settings remain global master switches; subscriber preferences only narrow delivery.
+    global_prefs = _prefs()
+    if category in DEFAULTS and not global_prefs.get(category, False):
         return False
-    if category in ("scalping", "positional") and not prefs.get("signals", False):
+    if category in ("scalping", "positional") and not global_prefs.get("signals", False):
+        return False
+    normalized_symbol = str(symbol or "").upper()
+    if normalized_symbol in ("GOLD", "XAUUSD") and not global_prefs.get("gold", False):
+        return False
+    if normalized_symbol in ("BTC", "BTCUSD") and not global_prefs.get("btc", False):
         return False
     with closing(_db()) as conn:
         chats = conn.execute("SELECT chat_id FROM subscribers").fetchall()
+    targets = {str(row[0]) for row in chats if _subscriber_allowed(str(row[0]), category, symbol)}
     channel_id = os.getenv("TELEGRAM_CHANNEL_ID", "").strip() or _get_setting("channel_id")
-    targets = {row[0] for row in chats}
+    # Channels have no per-member preferences; owner-level switches govern them.
     if channel_id:
         targets.add(channel_id)
     if not targets:
@@ -263,17 +299,20 @@ def _handle_update(update: dict):
         chat_id = str(chat.get("id", ""))
         if message.get("from", {}).get("id") is not None:
             sender_id = str(message["from"]["id"])
-            if owner and sender_id == owner and chat.get("type") == "private":
-                with closing(_db()) as conn:
-                    conn.execute("INSERT OR IGNORE INTO subscribers(chat_id,kind) VALUES(?,?)", (chat_id, "personal"))
-                    conn.commit()
-                if text.startswith("/start"):
+            if chat.get("type") == "private" and sender_id == chat_id:
+                if text.startswith("/start") or text.startswith("/panel"):
+                    with closing(_db()) as conn:
+                        conn.execute("INSERT OR IGNORE INTO subscribers(chat_id,kind) VALUES(?,?)", (chat_id, "personal"))
+                        conn.commit()
                     _send_panel(chat_id)
-                elif text.startswith("/panel"):
-                    _send_panel(chat_id)
+                elif text.startswith("/stop"):
+                    with closing(_db()) as conn:
+                        conn.execute("DELETE FROM subscribers WHERE chat_id=?", (chat_id,))
+                        conn.commit()
+                    _send_message(chat_id, "You are unsubscribed from XM Trade Bot notifications. Send /start to subscribe again.")
         if update.get("channel_post") and text.startswith("/link") and chat.get("type") == "channel":
             _set_setting("channel_id", chat_id)
-            _send_panel(chat_id)
+            _send_message(chat_id, "Telegram channel linked. Owner global switches control channel notifications.")
             log.info("Private Telegram channel linked")
     callback = update.get("callback_query")
     if callback:
@@ -281,18 +320,27 @@ def _handle_update(update: dict):
         callback_id = callback.get("id")
         message = callback.get("message", {})
         chat_id = str(message.get("chat", {}).get("id", ""))
+        chat = message.get("chat", {})
         data = callback.get("data", "")
-        if not owner or sender_id != owner:
-            _api("answerCallbackQuery", {"callback_query_id": callback_id, "text": "Not authorised"})
+        if chat.get("type") != "private" or sender_id != chat_id:
+            _api("answerCallbackQuery", {"callback_query_id": callback_id, "text": "Use your private bot chat to change preferences"})
             return
         if data.startswith("toggle:"):
             key = data.split(":", 1)[1]
             if key in DEFAULTS:
-                prefs = _prefs()
-                prefs[key] = not prefs[key]
-                _save_prefs(prefs)
-                _refresh_all_panels(prefs)
-                _api("answerCallbackQuery", {"callback_query_id": callback_id, "text": f"{key.upper()} {'ON' if prefs[key] else 'OFF'}"})
+                if owner and sender_id == owner:
+                    prefs = _prefs()
+                    prefs[key] = not prefs[key]
+                    _save_prefs(prefs)
+                    response = "GLOBAL "
+                else:
+                    prefs = _subscriber_prefs(chat_id)
+                    prefs[key] = not prefs[key]
+                    _save_subscriber_pref(chat_id, key, prefs[key])
+                    response = "Your "
+                _refresh_panel(chat_id, message.get("message_id"))
+                result_text = "{}{} {}".format(response, key.upper(), "ON" if prefs[key] else "OFF")
+                _api("answerCallbackQuery", {"callback_query_id": callback_id, "text": result_text})
         elif data == "status":
             try:
                 _send_message(chat_id, _status_text())
@@ -348,7 +396,7 @@ async def _monitor_loop():
                         already_sent = conn.execute("SELECT 1 FROM sent_signal_events WHERE event_key=?", (event_key,)).fetchone()
                     if not already_sent:
                         try:
-                            delivered = _broadcast(_signal_alert_text(signal), category)
+                            delivered = _broadcast(_signal_alert_text(signal), category, signal.get("symbol"))
                             if delivered:
                                 with closing(_db()) as conn:
                                     conn.execute("INSERT OR IGNORE INTO sent_signal_events(event_key, sent_at) VALUES(?, ?)", (event_key, datetime.now(timezone.utc).isoformat()))
