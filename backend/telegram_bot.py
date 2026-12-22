@@ -111,8 +111,8 @@ def _api(method: str, payload: dict | None = None) -> dict:
 
 def _keyboard(prefs: dict[str, bool]) -> dict:
     rows = [
-        [{"text": f"GOLD alerts: {'ON' if prefs['gold'] else 'OFF'}", "callback_data": "toggle:gold"},
-         {"text": f"BTCUSD alerts: {'ON' if prefs['btc'] else 'OFF'}", "callback_data": "toggle:btc"}],
+        [{"text": f"GOLD signal alerts: {'ON' if prefs['gold'] else 'OFF'}", "callback_data": "toggle:gold"},
+         {"text": f"BTCUSD signal alerts: {'ON' if prefs['btc'] else 'OFF'}", "callback_data": "toggle:btc"}],
         [{"text": f"All strategy alerts: {'ON' if prefs['signals'] else 'OFF'}", "callback_data": "toggle:signals"}],
         [{"text": f"Scalping alerts: {'ON' if prefs['scalping'] else 'OFF'}", "callback_data": "toggle:scalping"},
          {"text": f"Positional alerts: {'ON' if prefs['positional'] else 'OFF'}", "callback_data": "toggle:positional"}],
@@ -127,7 +127,7 @@ def _panel_text() -> str:
     return (
         "XM TRADE BOT • DEMO MONITOR\n"
         "Use the switches below to control notifications.\n"
-        "GOLD/BTCUSD data requires your XM MT5 desktop bridge.\n"
+        "GOLD/BTCUSD switches filter strategy signals; 5-minute updates are combined market summaries.\n"
         "Order execution is permanently disabled in this monitor."
     )
 
