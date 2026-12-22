@@ -84,7 +84,7 @@ def main():
                 )
                 response.raise_for_status()
             if series:
-                # Endpoint accepts up to 100 series: ten instruments x ten timeframes.
+                # Endpoint accepts up to 70 series: seven instruments x ten timeframes.
                 response = session.post(
                     API_URL + "/internal/mt5/candles",
                     json={"environment": "demo", "broker_server": SERVER, "series": series},
