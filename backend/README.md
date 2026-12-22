@@ -17,10 +17,11 @@ The backend needs to remain available while the market-data bridge is running. C
 
 ## Data flow
 
-The Windows-only `windows_mt5_bridge.py` connects to the XM MT5 desktop terminal logged into the demo server `XMGlobalMU-MT5 2`. It sends bid/ask quotes and completed OHLC candles for seven instruments and ten timeframes to the protected ingestion endpoints.
+The Windows-only `windows_mt5_bridge.py` connects to the XM MT5 desktop terminal logged into the demo server `XMGlobalMU-MT5 2`. It sends bid/ask quotes and completed OHLC candles for seven instruments on M15 and H1. It also sends D1 candles internally for previous-day pivot calculations; D1 is not a selectable chart or signal timeframe.
 
 - Instruments: GOLD, SILVER, BTCUSD, ETHUSD, GER40Cash, US100Cash and US30Cash.
-- Timeframes: M1, M3, M5, M15, M30, H1, H2, H4, H8 and D1.
+- Supported chart and signal timeframes: M15 and H1.
+- D1 candles are ingested internally only to calculate previous-day pivot levels; they are not exposed as a selectable chart or signal timeframe.
 - The still-forming candle is excluded from signal calculations.
 - The current backend stores the latest quotes/candles in process memory. The bridge must keep running and will repopulate recent candles after a backend restart.
 

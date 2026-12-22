@@ -19,10 +19,11 @@ SYMBOLS = [
     "GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash",
     "US100Cash", "US30Cash",
 ]
+# M15 and H1 are the supported chart/signal frames. D1 is ingested only
+# as an internal input for previous-day pivot calculations; it is not selectable.
 TIMEFRAMES = {
-    "M1": mt5.TIMEFRAME_M1, "M3": mt5.TIMEFRAME_M3, "M5": mt5.TIMEFRAME_M5,
-    "M15": mt5.TIMEFRAME_M15, "M30": mt5.TIMEFRAME_M30, "H1": mt5.TIMEFRAME_H1,
-    "H2": mt5.TIMEFRAME_H2, "H4": mt5.TIMEFRAME_H4, "H8": mt5.TIMEFRAME_H8,
+    "M15": mt5.TIMEFRAME_M15,
+    "H1": mt5.TIMEFRAME_H1,
     "D1": mt5.TIMEFRAME_D1,
 }
 HEADERS = {"Authorization": f"Bearer {BRIDGE_TOKEN}"}
@@ -84,7 +85,7 @@ def main():
                 )
                 response.raise_for_status()
             if series:
-                # Endpoint accepts up to 70 series: seven instruments x ten timeframes.
+                # Endpoint accepts up to 21 series: seven instruments x M15, H1 and internal D1.
                 response = session.post(
                     API_URL + "/internal/mt5/candles",
                     json={"environment": "demo", "broker_server": SERVER, "series": series},

@@ -42,8 +42,8 @@ Authorisation must be enforced on the server for every protected page and API ro
 - Overview: feed health, latest signals, watchlist, subscription status, Telegram connection status.
 - Instrument explorer: all seven supported instruments, searchable and filterable.
 - Dedicated chart per instrument with symbol-specific precision and quote metadata supplied by the broker feed.
-- Scalping workspace: M1, M5, M15; trend context from M15/H1.
-- Holding workspace: M15, H1, H4, D1; trend context and multi-session setup monitoring.
+- Scalping workspace: M15 chart with H1 trend context.
+- Holding workspace: M15 and H1 chart/signal analysis only; higher timeframes are not exposed.
 - Indicator controls: show/hide, parameters, presets, and timeframe-specific configuration.
 - Signal feed: BUY / SELL / WAIT / CANCELLED / INVALIDATED, with reason and timestamps.
 - Signal detail: entry or entry zone, invalidation, stop loss, TP1/TP2/TP3, risk/reward, timeframe, indicator evidence, and status.
@@ -62,7 +62,7 @@ Authorisation must be enforced on the server for every protected page and API ro
 - Support/resistance and previous session levels
 - Spread and volatility filters; block signals when quote feed is stale or spread is abnormal
 
-Primary chart timeframes: M1, M5, M15. Context: H1.
+Primary chart timeframe: M15. Context: H1.
 
 ### Holding / swing analysis
 - EMA 20, 50, 100, 200
@@ -74,7 +74,7 @@ Primary chart timeframes: M1, M5, M15. Context: H1.
 - Fibonacci retracement and support/resistance zones
 - Higher-timeframe trend and breakout/retest context
 
-Primary chart timeframes: M15, H1, H4, D1.
+Supported chart timeframes: M15 and H1 only.
 
 Indicator values and strategy rules must be calculated from validated candle history. Do not fabricate indicators, signals, confidence percentages, prices, or chart candles. If required history is missing or stale, show WAIT / DATA UNAVAILABLE.
 
@@ -124,8 +124,8 @@ Do not claim a payment was received merely because a user submitted a reference 
 - Broker-specific XM MT5 data is the authoritative source for these XM symbols.
 - Display bid/ask, spread, last update time, source, and connection freshness.
 - Candles must be timezone-aware UTC and ordered; chart UI converts to the user's display timezone.
-- Support M1/M5/M15/H1/H4/D1 only when the backend has adequate validated candle history.
-- Existing bridge/backend currently supports only M15 and H1 ingestion; M1/M5/H4/D1 must be added and tested before they can be advertised as live.
+- Expose M15 and H1 as the only selectable chart and signal timeframes.
+- D1 candles may be ingested internally for previous-day pivot calculations, but must not be offered as a selectable chart or signal timeframe.
 - Current backend stores market data in process memory. Durable storage, retention, indexes, and restart recovery are required before production subscriber access.
 - No synthetic/demo chart candles may be presented as live market data.
 - If MT5 Windows PC or its network is offline, show feed disconnected and suppress fresh signals.
@@ -158,7 +158,7 @@ Do not claim a payment was received merely because a user submitted a reference 
 
 - Web foundation currently has no authentication, subscription workflow, chart library, or subscriber access enforcement.
 - Backend has no user/subscription/payment database or protected subscriber endpoints.
-- Backend candle ingestion currently accepts only M15 and H1.
+- Backend chart and signal endpoints accept M15 and H1; D1 is accepted only as an internal candle feed for pivot calculations.
 - Backend market data is in-memory and is lost on process restart.
 - Existing Telegram bot is owner-oriented and currently has GOLD/BTC-specific preferences; it needs verified per-subscriber delivery and ten-instrument preferences.
 - Existing API CORS currently allows all origins; production must restrict this.
@@ -171,7 +171,7 @@ Do not claim a payment was received merely because a user submitted a reference 
 - Pending, expired, and suspended users receive server-side 403/unauthorised responses for subscriber APIs.
 - Only an admin can approve/reject manual payments and alter subscription dates.
 - Approved monthly subscriber can access all seven instrument workspaces.
-- Chart timeframes are shown as live only when the feed supplies fresh, validated candles.
+- Chart timeframe controls offer only M15 and H1, and show live data only when the feed supplies fresh, validated candles.
 - Each signal shows entry/entry zone, SL, TP1–TP3 where applicable, risk/reward, rationale, timestamp, and lifecycle state.
 - Telegram messages reach only verified, active subscribers who opted in; duplicate lifecycle messages are suppressed.
 - Feed outage or stale data produces an explicit unavailable state and no new signal.
