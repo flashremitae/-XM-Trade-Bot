@@ -6,8 +6,7 @@ const instruments = [
   { symbol: "GOLD", name: "Gold" }, { symbol: "SILVER", name: "Silver" },
   { symbol: "BTCUSD", name: "Bitcoin / USD" }, { symbol: "ETHUSD", name: "Ethereum / USD" },
   { symbol: "GER40Cash", name: "Germany 40" }, { symbol: "US100Cash", name: "US 100" },
-  { symbol: "US30Cash", name: "Wall Street 30" }, { symbol: "US500Cash", name: "US 500" },
-  { symbol: "NETH25Cash", name: "Netherlands 25" }, { symbol: "OILCash", name: "WTI Oil" },
+  { symbol: "US30Cash", name: "Wall Street 30" },
 ];
 const timeframes = [
   { label: "1m", value: "M1" }, { label: "3m", value: "M3" }, { label: "5m", value: "M5" },
