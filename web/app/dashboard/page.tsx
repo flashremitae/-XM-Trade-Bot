@@ -13,7 +13,7 @@ export default async function DashboardPage() {
   if (!isAdmin && !hasActiveSubscription) redirect("/membership");
 
   return <main className="dashboardPage">
-    <header className="dashboardHeader"><Link className="authBrand" href="/">XM <span>TRADING SIGNALS</span></Link><div className="dashboardAccount"><span>{user.email}</span>{isAdmin ? <><b>ADMIN</b><Link href="/admin">Admin console</Link></> : <b>ACTIVE SUBSCRIBER</b>}<form action={signOut}><button type="submit">Sign out</button></form></div></header>
+    <header className="dashboardHeader"><Link className="authBrand" href="/">DXB <span>SIGNALS</span></Link><div className="dashboardAccount"><span>{user.email}</span>{isAdmin ? <><b>ADMIN</b><Link href="/admin">Admin console</Link></> : <b>ACTIVE SUBSCRIBER</b>}<form action={signOut}><button type="submit">Sign out</button></form></div></header>
     {isAdmin ? <AdminChartWorkspace userEmail={user.email ?? "Signed-in user"} isAdmin={true} /> : <ChartWorkspace userEmail={user.email ?? "Signed-in user"} isAdmin={false} />}
   </main>;
 }
