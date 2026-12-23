@@ -155,6 +155,44 @@ def _load_one_series(url, key, symbol, timeframe, limit):
     return symbol, timeframe, candles
 
 
+
+def load_candles_before(symbol, timeframe, before, limit=300):
+    """Load an older page of stored XM candles, strictly before a UTC timestamp."""
+    config = _config()
+    if not config:
+        return None
+    url, key = config
+    response = requests.get(
+        f"{url}{TABLE_URL}",
+        headers=_headers(key),
+        params={
+            "select": "symbol,timeframe,candle_time,open,high,low,close",
+            "symbol": f"eq.{symbol}",
+            "timeframe": f"eq.{timeframe}",
+            "candle_time": f"lt.{before.astimezone(timezone.utc).isoformat()}",
+            "order": "candle_time.desc",
+            "limit": str(max(1, min(int(limit), 500))),
+        },
+        timeout=(5, 20),
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, list):
+        raise ValueError("Supabase candle history response was not a JSON array")
+    candles = []
+    for row in reversed(payload):
+        timestamp = datetime.fromisoformat(row["candle_time"].replace("Z", "+00:00"))
+        if timestamp.tzinfo is None:
+            raise ValueError("Database candle timestamp has no timezone")
+        candles.append({
+            "time_utc": timestamp.astimezone(timezone.utc),
+            "open": float(row["open"]),
+            "high": float(row["high"]),
+            "low": float(row["low"]),
+            "close": float(row["close"]),
+        })
+    return candles
+
 def load_candles(symbols, timeframes, limit=300):
     config = _config()
 
