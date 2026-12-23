@@ -54,7 +54,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sym
         const payload = backendPayload as { status?: string; source?: string; candles?: unknown[] };
         const hasCandles = Array.isArray(payload.candles) && payload.candles.length > 0;
         const isBiQuote = payload.source?.startsWith("BiQuote") === true;
-        const isFreshXm = payload.status === "CONNECTED" && !isBiQuote;
+        const isFreshXm = (payload.status === "CONNECTED" || payload.status === "PARTIAL_DATA") && !isBiQuote;
         const isHistoricalAdminData = includeHistory && payload.status === "HISTORICAL_DATA" && !isBiQuote;
         if (hasCandles && (isFreshXm || isBiQuote || isHistoricalAdminData)) {
           return NextResponse.json(isBiQuote ? referenceOnly(payload as Record<string, unknown>) : payload, {
