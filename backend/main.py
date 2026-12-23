@@ -218,6 +218,60 @@ def health():
     }
 
 
+@app.get("/api/diagnostics")
+def market_data_diagnostics(x_web_api_token: str | None = Header(default=None)):
+    """Read-only per-symbol MT5 quote and candle diagnostics for the protected admin UI."""
+    authorize_web_api(x_web_api_token)
+    now = datetime.now(timezone.utc)
+    output = []
+    for symbol in SYMBOLS:
+        quote = latest_quotes.get(symbol)
+        quote_age = (now - quote["time_utc"]).total_seconds() if quote else None
+        quote_fresh = bool(quote and 0 <= quote_age <= QUOTE_MAX_AGE_SECONDS)
+        frames = latest_candles.get(symbol, {})
+        timeframe_results = {}
+        for timeframe in ("M15", "H1", "D1"):
+            candles = frames.get(timeframe, [])
+            latest = candles[-1]["time_utc"] if candles else None
+            age = (now - latest).total_seconds() if latest else None
+            fresh = bool(latest and 0 <= age <= TIMEFRAME_MAX_AGE[timeframe])
+            if not candles:
+                status = "MISSING_DATA"
+            elif len(candles) < 60:
+                status = "INSUFFICIENT_HISTORY"
+            elif not fresh:
+                status = "STALE"
+            else:
+                status = "FRESH"
+            timeframe_results[timeframe] = {
+                "status": status,
+                "candle_count": len(candles),
+                "required_candles": 60,
+                "latest_candle_utc": latest,
+                "age_seconds": round(age, 1) if age is not None else None,
+                "freshness_limit_seconds": TIMEFRAME_MAX_AGE[timeframe],
+                "pivot_data_available": bool(timeframe == "D1" and candles and fresh),
+            }
+        output.append({
+            "symbol": symbol,
+            "display_name": SYMBOL_NAMES[symbol],
+            "quote": {
+                "status": "FRESH" if quote_fresh else ("MISSING_DATA" if not quote else "STALE"),
+                "age_seconds": round(quote_age, 1) if quote_age is not None else None,
+                "latest_quote_utc": quote["time_utc"] if quote else None,
+                "freshness_limit_seconds": QUOTE_MAX_AGE_SECONDS,
+            },
+            "timeframes": timeframe_results,
+        })
+    return {
+        "generated_at_utc": now,
+        "environment": "demo-only",
+        "order_execution_enabled": False,
+        "candle_restore": dict(candle_restore_status),
+        "instruments": output,
+    }
+
+
 @app.get("/api/markets", response_model=list[MarketStatus])
 def markets(x_web_api_token: str | None = Header(default=None)):
     authorize_web_api(x_web_api_token)
