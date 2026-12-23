@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import TradingViewChart from "./TradingViewChart";
+import XmCandlestickChart from "./XmCandlestickChart";
 import WorkspacePanels from "./WorkspacePanels";
 import MarketDataDiagnostics from "./MarketDataDiagnostics";
 
@@ -55,24 +55,23 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
     return () => { active = false; window.clearInterval(timer); };
   }, [selected, timeframe]);
   const signal = data?.status === "CONNECTED" && !data?.source?.startsWith("BiQuote") ? signals.find(item => item.symbol === selected && item.timeframe === timeframe) : undefined;
-  const verifiedXmFeed = data?.status === "CONNECTED" && !data?.source?.startsWith("BiQuote");
   const current = data?.quote;
   return <div className="workspace">
     <aside className="workspaceSidebar">
       <div className="sidebarCaption">INSTRUMENTS</div>
       {instruments.map(item => <button key={item.symbol} className={selected===item.symbol?"marketChoice active":"marketChoice"} onClick={()=>setSelected(item.symbol)}><span><b>{item.symbol}</b><small>{item.name}</small></span><i>↗</i></button>)}
-      <div className="sidebarNote">TradingView provides the visible chart. Central XM MT5 is used separately to verify signals; subscribers do not need their own bridge or PC.</div>
+      <div className="sidebarNote">The visible chart uses completed candles received from the central XM MT5 bridge. External reference feeds are not substituted.</div>
     </aside>
     <section className="chartMain">
       <div className="chartHeader"><div><div className="eyebrow">AUTOMATED TRADE SETUPS</div><h1>{market.symbol} <span>· {market.name}</span></h1></div><div className="xmMarketPrice">{current?<>XM MT5 · Bid {current.bid} / Ask {current.ask}</>: "XM MT5 QUOTE UNAVAILABLE"}</div></div>
       <div className="timeframeBar" aria-label="Chart timeframe">{timeframes.map(frame=><button key={frame.value} className={timeframe===frame.value?"chosen":""} onClick={()=>setTimeframe(frame.value)}>{frame.label}</button>)}</div>
       <div className={chartExpanded ? "xmChartFrame isExpanded" : "xmChartFrame"}>
-        <div className="xmChartMeta"><span>{data?.status==="REFERENCE_ONLY" || data?.source?.startsWith("BiQuote") ? "REFERENCE DATA · STRATEGY PAUSED" : data?.status==="HISTORICAL_DATA" ? "TRADINGVIEW CHART · XM MT5 HISTORY NOT LIVE" : data?.status==="CONNECTED"?"XM MT5 LIVE FEED":data?.status==="PARTIAL_DATA"?"XM CANDLES AVAILABLE · LIVE QUOTE UNAVAILABLE":"MARKET DATA UNAVAILABLE"}</span><span className="xmChartMetaActions"><span>{data?.trend??"TREND UNKNOWN"}</span><button type="button" onClick={()=>setChartExpanded(value=>!value)} aria-label={chartExpanded?"Close expanded chart":"Expand chart"}>{chartExpanded?"Close chart ✕":"Expand chart ⛶"}</button></span></div>
-        <TradingViewChart symbol={selected} timeframe={timeframe} expanded={chartExpanded}/>
+        <div className="xmChartMeta"><span>{data?.status==="REFERENCE_ONLY" || data?.source?.startsWith("BiQuote") ? "REFERENCE DATA · STRATEGY PAUSED" : data?.status==="HISTORICAL_DATA" ? "XM MT5 STORED HISTORY · NOT LIVE" : data?.status==="CONNECTED"?"XM MT5 LIVE FEED":data?.status==="PARTIAL_DATA"?"XM CANDLES AVAILABLE · LIVE QUOTE UNAVAILABLE":"MARKET DATA UNAVAILABLE"}</span><span className="xmChartMetaActions"><span>{data?.trend??"TREND UNKNOWN"}</span><button type="button" onClick={()=>setChartExpanded(value=>!value)} aria-label={chartExpanded?"Close expanded chart":"Expand chart"}>{chartExpanded?"Close chart ✕":"Expand chart ⛶"}</button></span></div>
+        <XmCandlestickChart data={data} signal={signal} expanded={chartExpanded}/>
       </div>
       <WorkspacePanels symbol={selected} timeframe={timeframe} chart={data} signals={signals} signalsStatus={signalsStatus} signalsReason={signalsReason} />
       <MarketDataDiagnostics />
-      <div className="chartDisclosure">TradingView supplies the visible chart and may use a different broker or exchange price feed from XM MT5. Admin strategy levels and signals below are calculated separately from verified central XM MT5 data; they are not drawn over TradingView candles because the price feeds may differ. Stored XM MT5 history remains separately labelled and is not represented as TradingView history. Order execution remains disabled.</div>
+      <div className="chartDisclosure">Visible candles, EMA20, EMA50 and RSI14 are calculated from completed XM MT5 bridge candles. Fibonacci, daily pivots and trade levels are drawn only when verified data is available. Stored history is labelled separately from live data. Order execution remains disabled.</div>
       <div className="xmUpdated">Last refresh: {updated ? new Date(updated).toLocaleTimeString() : "—"} · Auto-refresh 10 seconds · Order execution disabled</div>
     </section>
     <div className="workspaceTopline"><span>{userEmail}</span><span>{isAdmin?"ADMIN ACCESS":"ACCOUNT ACCESS"}</span></div>
