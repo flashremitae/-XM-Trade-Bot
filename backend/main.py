@@ -237,10 +237,10 @@ def market_data_diagnostics(x_web_api_token: str | None = Header(default=None)):
             fresh = bool(latest and 0 <= age <= TIMEFRAME_MAX_AGE[timeframe])
             if not candles:
                 status = "MISSING_DATA"
-            elif len(candles) < 60:
-                status = "INSUFFICIENT_HISTORY"
             elif not fresh:
                 status = "STALE"
+            elif len(candles) < 60:
+                status = "INSUFFICIENT_HISTORY"
             else:
                 status = "FRESH"
             timeframe_results[timeframe] = {
