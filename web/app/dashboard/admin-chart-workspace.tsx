@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import TradingViewChart from "./TradingViewChart";
 import WorkspacePanels from "./WorkspacePanels";
+import MarketDataDiagnostics from "./MarketDataDiagnostics";
 
 const instruments = [
   { symbol: "GOLD", name: "Gold" }, { symbol: "SILVER", name: "Silver" },
@@ -70,6 +71,7 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
         <TradingViewChart symbol={selected} timeframe={timeframe} expanded={chartExpanded}/>
       </div>
       <WorkspacePanels symbol={selected} timeframe={timeframe} chart={data} signals={signals} signalsStatus={signalsStatus} signalsReason={signalsReason} />
+      <MarketDataDiagnostics />
       <div className="chartDisclosure">TradingView supplies the visible chart and may use a different broker or exchange price feed from XM MT5. Admin strategy levels and signals below are calculated separately from verified central XM MT5 data; they are not drawn over TradingView candles because the price feeds may differ. Stored XM MT5 history remains separately labelled and is not represented as TradingView history. Order execution remains disabled.</div>
       <div className="xmUpdated">Last refresh: {updated ? new Date(updated).toLocaleTimeString() : "—"} · Auto-refresh 10 seconds · Order execution disabled</div>
     </section>
