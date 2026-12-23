@@ -384,6 +384,15 @@ def chart_data(symbol: str, timeframe: str = "M15", include_history: bool = Fals
     quote = latest_quotes.get(symbol)
     quote_fresh = bool(quote and 0 <= (now - quote["time_utc"]).total_seconds() <= QUOTE_MAX_AGE_SECONDS)
     candle_fresh = bool(candles and 0 <= (now - candles[-1]["time_utc"]).total_seconds() <= TIMEFRAME_MAX_AGE[timeframe])
+    if not candle_fresh and include_history and candles:
+        return {
+            "symbol": symbol, "timeframe": timeframe, "status": "HISTORICAL_DATA",
+            "trend": "UNKNOWN", "candles": candles, "quote": None,
+            "pivots": None, "fibonacci": None,
+            "source": "XM MT5 stored historical candles (read-only)",
+            "historical": True, "order_execution_enabled": False,
+            "signals_enabled_for_source": False,
+        }
     if not candle_fresh:
         # BiQuote is a chart-only reference fallback. It is never copied into
         # the XM stores, Supabase XM history, or the XM signal engine.
