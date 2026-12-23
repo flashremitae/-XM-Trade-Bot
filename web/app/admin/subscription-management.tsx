@@ -17,13 +17,31 @@ export default function SubscriptionManagement({ settings, submissions, auditLog
 
   async function saveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
+
+    const parsedPrice = Number(price);
+    const normalizedCurrency = currency.trim().toUpperCase();
+    const normalizedInstructions = instructions.trim();
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      setMessage("Enter a monthly price greater than zero.");
+      return;
+    }
+    if (!/^[A-Z]{3}$/.test(normalizedCurrency)) {
+      setMessage("Enter a valid three-letter currency code, such as AED.");
+      return;
+    }
+    if (normalizedInstructions.length < 10 || normalizedInstructions.length > 2000) {
+      setMessage("Payment instructions must be between 10 and 2000 characters.");
+      return;
+    }
+
     setBusy(true);
     setMessage("");
     try {
       const response = await fetch("/api/admin/subscription-settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ monthly_price: price, currency, payment_instructions: instructions }),
+        body: JSON.stringify({ monthly_price: parsedPrice, currency: normalizedCurrency, payment_instructions: normalizedInstructions }),
       });
       const result = await response.json();
       setMessage(response.ok ? "Subscription settings saved." : result.error ?? "Unable to save settings.");
@@ -63,11 +81,11 @@ export default function SubscriptionManagement({ settings, submissions, auditLog
       <article style={{ gridColumn: "1 / -1" }}>
         <b>Monthly subscription settings</b>
         <p>Set the verified monthly price and payment instructions. Payment submission stays disabled until all fields are configured.</p>
-        <form className="authForm" onSubmit={saveSettings}>
+        <form className="authForm" noValidate onSubmit={saveSettings}>
           <label>Monthly price<input type="number" min="0.01" step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} required /></label>
           <label>Currency (three-letter code)<input value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} minLength={3} maxLength={3} required /></label>
           <label>Payment instructions<textarea value={instructions} onChange={(event) => setInstructions(event.target.value)} minLength={10} maxLength={2000} rows={4} required /></label>
-          <button className="primaryButton authSubmit" disabled={busy}>{busy ? "Saving…" : "Save subscription settings"}</button>
+          <button type="submit" className="primaryButton authSubmit" disabled={busy} aria-live="polite">{busy ? "Saving…" : "Save subscription settings"}</button>
         </form>
       </article>
       <article style={{ gridColumn: "1 / -1" }}>
