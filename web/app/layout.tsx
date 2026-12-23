@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import SplashScreen from "./splash-screen";
 
 export const metadata: Metadata = {
-  title: "XM Trading Signals | Market Analysis Membership",
-  description: "XM market analysis, live chart workspaces and structured trading signals for authorised monthly subscribers.",
+  title: "DXB Signals | Market Analysis Platform",
+  description: "DXB Signals provides market charts, technical analysis and structured trading setups across supported markets.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+  return <html lang="en"><body><SplashScreen />{children}</body></html>;
 }
