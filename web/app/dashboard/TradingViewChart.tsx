@@ -78,7 +78,11 @@ export default function TradingViewChart({
       save_image: false,
       details: false,
       hotlist: false,
-      studies: [],
+      studies: [
+        { id: "MAExp@tv-basicstudies", inputs: { length: 20 } },
+        { id: "MAExp@tv-basicstudies", inputs: { length: 50 } },
+        { id: "RSI@tv-basicstudies", inputs: { length: 14 } },
+      ],
     });
     widgetRoot.appendChild(script);
     container.appendChild(widgetRoot);
@@ -92,7 +96,7 @@ export default function TradingViewChart({
     <div
       id={`tradingview-${instanceId}`}
       ref={containerRef}
-      aria-label={`TradingView chart for ${symbol} on ${timeframe}`}
+      aria-label={`TradingView chart for ${symbol} on ${timeframe}, with EMA 20, EMA 50 and RSI 14`}
       style={{
         width: "100%",
         height: expanded ? "min(78vh, 900px)" : "min(65vh, 620px)",
