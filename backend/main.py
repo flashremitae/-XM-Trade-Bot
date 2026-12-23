@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from backend.telegram_bot import start_telegram_tasks, stop_telegram_tasks
 from backend.strategy import confirm_fibonacci_retest, fibonacci_trade_plan
-from backend.supabase_storage import load_candles, save_candle_batch
+from backend.supabase_storage import load_candles, load_candles_before, save_candle_batch
 from backend.biquote_market_data import fetch_biquote_chart
 from backend.executor_auth import sign_executor_command
 from backend.execution_queue import (
@@ -467,6 +467,34 @@ def chart_data(symbol: str, timeframe: str = "M15", include_history: bool = Fals
             "fibonacci": fib, "source": "XM MT5 demo feed (read-only)" if candle_fresh else "Stored XM MT5 historical candles",
             "historical": not candle_fresh,
             "order_execution_enabled": False}
+
+
+@app.get("/api/chart/{symbol}/history")
+def chart_history(symbol: str, timeframe: str = "M15", before: datetime | None = None,
+                  limit: int = 200, x_web_api_token: str | None = Header(default=None)):
+    """Return an older page of persisted XM MT5 candles; never uses reference feeds."""
+    authorize_web_api(x_web_api_token)
+    if symbol not in SYMBOLS:
+        raise HTTPException(status_code=404, detail="Unknown instrument")
+    if timeframe not in TIMEFRAME_MAX_AGE:
+        raise HTTPException(status_code=422, detail="Unsupported timeframe")
+    if before is None or before.tzinfo is None:
+        raise HTTPException(status_code=422, detail="A timezone-aware before timestamp is required")
+    if limit < 1 or limit > 500:
+        raise HTTPException(status_code=422, detail="History page size must be between 1 and 500")
+    try:
+        candles = load_candles_before(symbol, timeframe, before, limit)
+    except Exception as exc:
+        logger.exception("Stored XM chart history query failed for %s/%s.", symbol, timeframe)
+        raise HTTPException(status_code=503, detail="Stored XM candle history is temporarily unavailable") from exc
+    if candles is None:
+        raise HTTPException(status_code=503, detail="XM candle history storage is not configured")
+    return {
+        "symbol": symbol, "timeframe": timeframe,
+        "status": "HISTORICAL_DATA" if candles else "NO_MORE_HISTORY",
+        "source": "XM MT5 stored history (read-only)", "candles": candles,
+        "has_more": len(candles) == limit, "order_execution_enabled": False,
+    }
 
 
 @app.post("/internal/mt5/quotes")
