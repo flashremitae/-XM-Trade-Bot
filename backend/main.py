@@ -232,7 +232,7 @@ def market_data_diagnostics(x_web_api_token: str | None = Header(default=None)):
         quote_fresh = bool(quote and 0 <= quote_age <= QUOTE_MAX_AGE_SECONDS)
         frames = latest_candles.get(symbol, {})
         timeframe_results = {}
-        for timeframe in ("M15", "H1", "D1"):
+        for timeframe in XM_HISTORY_TIMEFRAMES:
             candles = frames.get(timeframe, [])
             latest = candles[-1]["time_utc"] if candles else None
             age = (now - latest).total_seconds() if latest else None
