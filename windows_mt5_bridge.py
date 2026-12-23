@@ -45,8 +45,15 @@ SYMBOLS = [
 ]
 
 TIMEFRAMES = {
+    "M1": mt5.TIMEFRAME_M1,
+    "M3": mt5.TIMEFRAME_M3,
+    "M5": mt5.TIMEFRAME_M5,
     "M15": mt5.TIMEFRAME_M15,
+    "M30": mt5.TIMEFRAME_M30,
     "H1": mt5.TIMEFRAME_H1,
+    "H2": mt5.TIMEFRAME_H2,
+    "H4": mt5.TIMEFRAME_H4,
+    "H8": mt5.TIMEFRAME_H8,
     "D1": mt5.TIMEFRAME_D1,
 }
 
@@ -158,7 +165,7 @@ def collect_market_data():
                     symbol,
                     timeframe,
                     0,
-                    260 if label == "H1" else 120,
+                    260 if label in ("H1", "H4", "H8", "D1") else 120,
                 )
 
             except Exception as exc:
