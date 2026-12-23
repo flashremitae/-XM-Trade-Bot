@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import TradingViewChart from "./TradingViewChart";
+import WorkspacePanels from "./WorkspacePanels";
 
 const instruments = [
   { symbol: "GOLD", name: "Gold" }, { symbol: "SILVER", name: "Silver" },
@@ -34,6 +35,8 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
   const [timeframe, setTimeframe] = useState("M15");
   const [data, setData] = useState<ChartData | null>(null);
   const [signals, setSignals] = useState<Signal[]>([]);
+  const [signalsStatus, setSignalsStatus] = useState("CHECKING");
+  const [signalsReason, setSignalsReason] = useState<string | undefined>();
   const [updated, setUpdated] = useState<string | null>(null);
   const [chartExpanded, setChartExpanded] = useState(false);
   const market = useMemo(() => instruments.find(item => item.symbol === selected) ?? instruments[0], [selected]);
@@ -47,9 +50,9 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
         ]);
         const chart = await response.json();
         const signalPayload = signalResponse?.ok ? await signalResponse.json() : null;
-        if (active) { setData(chart); setSignals(signalPayload?.signals ?? []); setUpdated(new Date().toISOString()); }
+        if (active) { setData(chart); setSignals(signalPayload?.signals ?? []); setSignalsStatus(signalPayload?.status ?? "UNAVAILABLE"); setSignalsReason(signalPayload?.reason); setUpdated(new Date().toISOString()); }
       } catch {
-        if (active) setData({ status: "DATA_UNAVAILABLE", reason: "Market-data service is unavailable.", candles: [] });
+        if (active) { setData({ status: "DATA_UNAVAILABLE", reason: "Market-data service is unavailable.", candles: [] }); setSignalsStatus("UNAVAILABLE"); setSignalsReason("Could not load the protected signal feed."); }
       }
     };
     void load();
@@ -84,7 +87,8 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
         <div className="xmChartMeta"><span>{sourceLabel}</span><span className="xmChartMetaActions"><span>{timeframe}</span><button type="button" onClick={() => setChartExpanded(value => !value)} aria-label={chartExpanded ? "Close expanded chart" : "Expand chart"}>{chartExpanded ? "Close chart ✕" : "Expand chart ⛶"}</button></span></div>
         <TradingViewChart symbol={selected} timeframe={timeframe} expanded={chartExpanded} />
       </div>
-      <div className="signalEmpty"><b>{signal?.status ?? (strategyLive ? "NO CONFIRMED SETUP" : "SIGNALS PAUSED")}</b><p>{signal ? `${signal.direction ?? "—"} · Entry ${signal.entry ?? "—"} · SL ${signal.stop_loss ?? "—"} · TP ${(signal.take_profits ?? []).join(" / ") || "—"} · RR ${(signal.risk_reward ?? []).join(" / ") || "—"}` : strategyLive ? "No confirmed setup is available for this instrument and timeframe." : "Fresh verified XM MT5 data is required before strategy signals and trade levels are shown."}</p></div>
+      <WorkspacePanels symbol={selected} timeframe={timeframe} chart={data} signals={signals} signalsStatus={signalsStatus} signalsReason={signalsReason} />
+
       <div className="chartDisclosure">TradingView supplies the visible chart and may use a different broker or exchange price feed from XM MT5. Our signals are calculated separately from verified central XM MT5 data. Entry, SL and TP are shown below the chart rather than drawn over a potentially different price feed. Order execution remains disabled.</div>
       <div className="xmUpdated">Last refresh: {updated ? new Date(updated).toLocaleTimeString() : "—"} · Auto-refresh 10 seconds · Order execution disabled</div>
     </section>
