@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import TradingViewChart from "./TradingViewChart";
+import WorkspacePanels from "./WorkspacePanels";
 
 const instruments = [
   { symbol: "GOLD", name: "Gold" }, { symbol: "SILVER", name: "Silver" },
@@ -28,6 +29,8 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
   const [timeframe, setTimeframe] = useState("M15");
   const [data, setData] = useState<ChartData | null>(null);
   const [signals, setSignals] = useState<Signal[]>([]);
+  const [signalsStatus, setSignalsStatus] = useState("CHECKING");
+  const [signalsReason, setSignalsReason] = useState<string | undefined>();
   const [updated, setUpdated] = useState<string | null>(null);
   const [chartExpanded, setChartExpanded] = useState(false);
   const market = useMemo(() => instruments.find(item => item.symbol === selected) ?? instruments[0], [selected]);
@@ -41,9 +44,9 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
         ]);
         const chart = await chartResponse.json();
         const signalPayload = signalResponse?.ok ? await signalResponse.json() : null;
-        if (active) { setData(chart); setSignals(signalPayload?.signals ?? []); setUpdated(new Date().toISOString()); }
+        if (active) { setData(chart); setSignals(signalPayload?.signals ?? []); setSignalsStatus(signalPayload?.status ?? "UNAVAILABLE"); setSignalsReason(signalPayload?.reason); setUpdated(new Date().toISOString()); }
       } catch {
-        if (active) setData({ status: "DATA_UNAVAILABLE", reason: "XM market-data service is unavailable.", candles: [] });
+        if (active) { setData({ status: "DATA_UNAVAILABLE", reason: "XM market-data service is unavailable.", candles: [] }); setSignalsStatus("UNAVAILABLE"); setSignalsReason("Could not load the protected signal feed."); }
       }
     };
     void load();
@@ -66,8 +69,7 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
         <div className="xmChartMeta"><span>{data?.status==="REFERENCE_ONLY" || data?.source?.startsWith("BiQuote") ? "REFERENCE DATA · STRATEGY PAUSED" : data?.status==="HISTORICAL_DATA" ? "TRADINGVIEW CHART · XM MT5 HISTORY NOT LIVE" : data?.status==="CONNECTED"?"XM MT5 LIVE FEED":data?.status==="PARTIAL_DATA"?"XM CANDLES AVAILABLE · LIVE QUOTE UNAVAILABLE":"MARKET DATA UNAVAILABLE"}</span><span className="xmChartMetaActions"><span>{data?.trend??"TREND UNKNOWN"}</span><button type="button" onClick={()=>setChartExpanded(value=>!value)} aria-label={chartExpanded?"Close expanded chart":"Expand chart"}>{chartExpanded?"Close chart ✕":"Expand chart ⛶"}</button></span></div>
         <TradingViewChart symbol={selected} timeframe={timeframe} expanded={chartExpanded}/>
       </div>
-      {verifiedXmFeed && <div className="signalEmpty"><span className="amberDot"/> {signal?.status ?? "WAITING FOR VERIFIED SETUP"}<p>{signal ? `${signal.direction} · ${signal.timeframe} · Entry ${signal.entry ?? "—"} · SL ${signal.stop_loss ?? "—"} · TP ${(signal.take_profits ?? []).join(" / ") || "—"}` : "No confirmed setup is available for this instrument and timeframe. The chart will not invent trade levels."}</p></div>}
-      {data?.status === "HISTORICAL_DATA" && <div className="signalEmpty">STORED XM MT5 HISTORY · NOT LIVE<p>Historical XM MT5 candles remain stored separately. The chart above displays TradingView market data, not the archived XM candles.</p></div>}
+      <WorkspacePanels symbol={selected} timeframe={timeframe} chart={data} signals={signals} signalsStatus={signalsStatus} signalsReason={signalsReason} />
       <div className="chartDisclosure">TradingView supplies the visible chart and may use a different broker or exchange price feed from XM MT5. Admin strategy levels and signals below are calculated separately from verified central XM MT5 data; they are not drawn over TradingView candles because the price feeds may differ. Stored XM MT5 history remains separately labelled and is not represented as TradingView history. Order execution remains disabled.</div>
       <div className="xmUpdated">Last refresh: {updated ? new Date(updated).toLocaleTimeString() : "—"} · Auto-refresh 10 seconds · Order execution disabled</div>
     </section>

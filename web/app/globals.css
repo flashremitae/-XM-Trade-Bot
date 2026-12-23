@@ -74,3 +74,30 @@
 @keyframes dxbSplashFade{0%,72%{opacity:1;visibility:visible}99%,100%{opacity:0;visibility:hidden}}
 @keyframes dxbSplashPulse{0%{transform:scaleX(.15);opacity:.3}55%{transform:scaleX(1);opacity:1}100%{transform:scaleX(.7);opacity:.7}}
 @media(prefers-reduced-motion:reduce){.dxbSplash,.dxbSplashLine{animation:none}.dxbSplash{opacity:0;visibility:hidden}}
+
+
+/* Restored DXB Signals dashboard panels */
+.workspacePanels{display:grid;gap:14px;margin:16px 0 20px}
+.workspacePanel{min-width:0;padding:17px;border:1px solid #263b54;border-radius:7px;background:#0c1726}
+.workspacePanelHeading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.workspacePanelHeading h2{font:700 15px Manrope;margin:5px 0 0;color:#eef4fc}
+.panelEyebrow{font-size:8px;letter-spacing:1.5px;color:#78bfff;font-weight:700}
+.panelStatus{white-space:nowrap;padding:6px 8px;border:1px solid #6a5230;border-radius:3px;color:#edc47c;font-size:8px;font-weight:700;letter-spacing:.6px}
+.panelStatus.good{border-color:#285c4b;color:#72d8aa}
+.panelSubtle{font-size:8px;color:#8da2bb;letter-spacing:.7px}
+.healthGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.healthGrid article,.levelGrid>div{min-width:0;padding:11px;background:#101f31;border:1px solid #213951;border-radius:4px}
+.healthGrid small,.levelGrid small{display:block;color:#8da2bb;font-size:8px;letter-spacing:.5px;margin-bottom:7px}
+.healthGrid b,.levelGrid b{display:block;color:#dce9f7;font-size:10px;line-height:1.5;overflow-wrap:anywhere}
+.panelReason{margin:12px 0 0;color:#a0b2c7;font-size:10px;line-height:1.65;letter-spacing:0}
+.signalTableWrap{width:100%;overflow-x:auto}
+.signalTable{width:100%;border-collapse:collapse;min-width:680px;text-align:left}
+.signalTable th{padding:9px 8px;color:#8da2bb;font-size:8px;letter-spacing:.7px;font-weight:700;border-bottom:1px solid #2a4058}
+.signalTable td{padding:11px 8px;color:#d9e5f2;font-size:9px;border-bottom:1px solid #1e3045;vertical-align:top}
+.signalTable td small{display:block;color:#8da2bb;margin-top:4px;font-size:8px}
+.signalState{display:inline-block;padding:5px 7px;border:1px solid #55472f;border-radius:3px;color:#e8c17d;font-size:8px;white-space:nowrap}
+.signalState.confirmed{border-color:#28624e;color:#75d8aa}
+.analysisGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.levelGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:900px){.healthGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.workspacePanel{padding:13px}.workspacePanelHeading{align-items:flex-start;flex-direction:column}.analysisGrid{grid-template-columns:1fr}.levelGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.panelStatus{white-space:normal}}
