@@ -62,3 +62,15 @@
  .xmChartHint{font-size:9px}
  .xmChartFrame.isExpanded .xmPriceChartBody{min-height:0}
 }
+
+
+/* DXB Signals brand and short page-refresh splash */
+.dxbSplash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 42%,#142b43 0%,#080f1b 58%,#070d17 100%);animation:dxbSplashFade .85s ease forwards;pointer-events:none}
+.dxbSplashMark{font:800 clamp(56px,12vw,82px)/1 Manrope,sans-serif;letter-spacing:-5px;color:#f4f7fb;text-shadow:0 8px 40px #0008}
+.dxbSplashMark span{color:var(--gold)}
+.dxbSplashName{margin-top:13px;font:800 12px Manrope,sans-serif;letter-spacing:5px;color:#eab65d}
+.dxbSplashLine{width:116px;height:2px;margin-top:25px;background:linear-gradient(90deg,transparent,#eab65d,transparent);transform-origin:center;animation:dxbSplashPulse .85s ease-in-out}
+.dxbSplashCaption{margin-top:12px;color:#91a1b6;font-size:8px;letter-spacing:2.4px}
+@keyframes dxbSplashFade{0%,72%{opacity:1;visibility:visible}99%,100%{opacity:0;visibility:hidden}}
+@keyframes dxbSplashPulse{0%{transform:scaleX(.15);opacity:.3}55%{transform:scaleX(1);opacity:1}100%{transform:scaleX(.7);opacity:.7}}
+@media(prefers-reduced-motion:reduce){.dxbSplash,.dxbSplashLine{animation:none}.dxbSplash{opacity:0;visibility:hidden}}

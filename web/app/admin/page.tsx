@@ -29,7 +29,7 @@ export default async function AdminPage() {
   return (
     <main className="adminPage">
       <header className="dashboardHeader">
-        <Link className="authBrand" href="/">XM <span>TRADING SIGNALS</span></Link>
+        <Link className="authBrand" href="/">DXB <span>SIGNALS</span></Link>
         <Link href="/dashboard">← Back to charts</Link>
       </header>
       <section className="adminPanel">
