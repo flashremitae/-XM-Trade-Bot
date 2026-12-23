@@ -19,6 +19,8 @@ from backend.execution_queue import (
     claim_execution_intent,
 )
 
+logger = logging.getLogger(__name__)
+
 
 app = FastAPI(
     title="XM Trade Bot API",
@@ -85,7 +87,7 @@ class Candle(BaseModel):
 class CandleSeries(BaseModel):
     symbol: Literal["GOLD", "SILVER", "BTCUSD", "ETHUSD", "GER40Cash", "US100Cash", "US30Cash"]
     timeframe: Literal["M1", "M3", "M5", "M15", "M30", "H1", "H2", "H4", "H8", "D1"]
-    candles: list[Candle] = Field(min_length=50, max_length=300)
+    candles: list[Candle] = Field(min_length=1, max_length=300)
 
 
 class CandleBatch(BaseModel):
@@ -239,14 +241,14 @@ def market_data_diagnostics(x_web_api_token: str | None = Header(default=None)):
                 status = "MISSING_DATA"
             elif not fresh:
                 status = "STALE"
-            elif len(candles) < 60:
+            elif len(candles) < (1 if timeframe == "D1" else 60):
                 status = "INSUFFICIENT_HISTORY"
             else:
                 status = "FRESH"
             timeframe_results[timeframe] = {
                 "status": status,
                 "candle_count": len(candles),
-                "required_candles": 60,
+                "required_candles": 1 if timeframe == "D1" else 60,
                 "latest_candle_utc": latest,
                 "age_seconds": round(age, 1) if age is not None else None,
                 "freshness_limit_seconds": TIMEFRAME_MAX_AGE[timeframe],
@@ -564,7 +566,8 @@ def receive_candles(payload: CandleBatch, authorization: str | None = Header(def
 
         normalized.sort(key=lambda c: c["time_utc"])
 
-        if len(normalized) >= 50:
+        minimum_candles = 1 if series.timeframe == "D1" else 50
+        if len(normalized) >= minimum_candles:
             accepted_items.append({
                 "symbol": series.symbol,
                 "timeframe": series.timeframe,
