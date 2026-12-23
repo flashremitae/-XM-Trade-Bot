@@ -11,9 +11,9 @@ export default function Home() {
   return (
     <main>
       <header className="siteHeader">
-        <a className="wordmark" href="#home" aria-label="XM Trading Signals home">
-          <span className="wordmarkIcon">XM<span>•</span></span>
-          <span>TRADING <b>SIGNALS</b><small>MARKET INTELLIGENCE</small></span>
+        <a className="wordmark" href="#home" aria-label="DXB Signals home">
+          <span className="wordmarkIcon">DXB<span>•</span></span>
+          <span>DXB <b>SIGNALS</b><small>MARKET INTELLIGENCE</small></span>
         </a>
         <nav className="siteNav" aria-label="Main navigation">
           <a href="#markets">Markets</a><a href="#analysis">Analysis</a><a href="#how">How it works</a><a href="#membership">Account access</a>
@@ -80,7 +80,7 @@ export default function Home() {
 
       <section className="accessSection" id="subscriber-access"><div><div className="eyebrow">ACCOUNT ACCESS</div><h2>Your workspace starts<br/>with a secure account.</h2><p>Register or sign in first. Full chart and signal access is restricted to the administrator and users with an active, manually verified monthly subscription.</p></div><div className="accessStatus"><span className="statusBadge"><i className="amberDot"/> SETUP IN PROGRESS</span><b>Account access · Monthly membership</b><small>Subscriber charts and signals unlock after manual payment verification. Live data still depends on the verified XM MT5 feed.</small></div></section>
 
-      <footer className="siteFooter"><a className="wordmark" href="#home"><span className="wordmarkIcon">XM<span>•</span></span><span>TRADING <b>SIGNALS</b><small>MARKET INTELLIGENCE</small></span></a><p>Market analysis only. Trading involves substantial risk. No signal or indicator guarantees results. This platform does not place, modify or close broker orders.</p><span>© {new Date().getFullYear()} XM Trading Signals</span></footer>
+      <footer className="siteFooter"><a className="wordmark" href="#home"><span className="wordmarkIcon">DXB<span>•</span></span><span>DXB <b>SIGNALS</b><small>MARKET INTELLIGENCE</small></span></a><p>Market analysis only. Trading involves substantial risk. No signal or indicator guarantees results. This platform does not place, modify or close broker orders.</p><span>© {new Date().getFullYear()} DXB Signals</span></footer>
     </main>
   );
 }
