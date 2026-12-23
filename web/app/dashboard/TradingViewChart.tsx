@@ -72,7 +72,7 @@ export default function TradingViewChart({
       allow_symbol_change: false,
       calendar: false,
       support_host: "https://www.tradingview.com",
-      hide_side_toolbar: false,
+      hide_side_toolbar: true,
       hide_top_toolbar: false,
       withdateranges: true,
       save_image: false,
