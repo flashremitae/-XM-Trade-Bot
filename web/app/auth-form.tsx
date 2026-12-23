@@ -44,7 +44,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
       <label>Password<input type="password" minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
       <button className="primaryButton authSubmit" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"} <span>→</span></button>
       {message ? <p className="authMessage" role="status">{message}</p> : null}
-      <p className="authSwitch">{mode === "login" ? "New to XM Trading Signals?" : "Already registered?"} <Link href={mode === "login" ? "/register" : "/login"}>{mode === "login" ? "Create an account" : "Sign in"}</Link></p>
+      <p className="authSwitch">{mode === "login" ? "New to DXB Signals?" : "Already registered?"} <Link href={mode === "login" ? "/register" : "/login"}>{mode === "login" ? "Create an account" : "Sign in"}</Link></p>
     </form>
   );
 }
