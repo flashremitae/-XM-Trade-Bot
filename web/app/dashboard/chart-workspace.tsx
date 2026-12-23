@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import TradingViewChart from "./TradingViewChart";
+import XmCandlestickChart from "./XmCandlestickChart";
 import WorkspacePanels from "./WorkspacePanels";
 
 const instruments = [
@@ -78,18 +78,18 @@ export default function ChartWorkspace({ userEmail, isAdmin }: { userEmail: stri
     <aside className="workspaceSidebar">
       <div className="sidebarCaption">INSTRUMENTS</div>
       {instruments.map(item => <button key={item.symbol} className={selected === item.symbol ? "marketChoice active" : "marketChoice"} onClick={() => setSelected(item.symbol)}><span><b>{item.symbol}</b><small>{item.name}</small></span><i>↗</i></button>)}
-      <div className="sidebarNote">Chart access requires an approved, active subscription or administrator access. TradingView provides the visible chart; verified XM MT5 data controls whether our signals are available.</div>
+      <div className="sidebarNote">Chart access requires an approved, active subscription or administrator access. This chart displays completed candles received from your XM MT5 demo bridge only.</div>
     </aside>
     <section className="chartMain">
       <div className="chartHeader"><div><div className="eyebrow">PRICE CHART</div><h1>{market.symbol} <span>· {market.name}</span></h1></div><div className="xmMarketPrice">{current ? `XM MT5 · Bid ${current.bid} / Ask ${current.ask}` : "LIVE QUOTE UNAVAILABLE"}</div></div>
       <div className="timeframeBar" aria-label="Chart timeframe">{timeframes.map(frame => <button key={frame.value} className={timeframe === frame.value ? "chosen" : ""} onClick={() => setTimeframe(frame.value)}>{frame.label}</button>)}</div>
       <div className={chartExpanded ? "xmChartFrame isExpanded" : "xmChartFrame"}>
         <div className="xmChartMeta"><span>{sourceLabel}</span><span className="xmChartMetaActions"><span>{timeframe}</span><button type="button" onClick={() => setChartExpanded(value => !value)} aria-label={chartExpanded ? "Close expanded chart" : "Expand chart"}>{chartExpanded ? "Close chart ✕" : "Expand chart ⛶"}</button></span></div>
-        <TradingViewChart symbol={selected} timeframe={timeframe} expanded={chartExpanded} />
+        <XmCandlestickChart data={data} signal={signal} expanded={chartExpanded} />
       </div>
       <WorkspacePanels symbol={selected} timeframe={timeframe} chart={data} signals={signals} signalsStatus={signalsStatus} signalsReason={signalsReason} />
 
-      <div className="chartDisclosure">TradingView supplies the visible chart and may use a different broker or exchange price feed from XM MT5. Our signals are calculated separately from verified central XM MT5 data. Entry, SL and TP are shown below the chart rather than drawn over a potentially different price feed. Order execution remains disabled.</div>
+      <div className="chartDisclosure">The visible candles and EMA/RSI indicators are calculated from completed XM MT5 demo candles received by the read-only bridge. Pivot, Fibonacci and available signal levels are drawn only when verified XM data is present. No external reference feed is substituted. Order execution remains disabled.</div>
       <div className="xmUpdated">Last refresh: {updated ? new Date(updated).toLocaleTimeString() : "—"} · Auto-refresh 10 seconds · Order execution disabled</div>
     </section>
     <div className="workspaceTopline"><span>{userEmail}</span><span>{isAdmin ? "ADMIN ACCESS" : "APPROVED SUBSCRIBER"}</span></div>
