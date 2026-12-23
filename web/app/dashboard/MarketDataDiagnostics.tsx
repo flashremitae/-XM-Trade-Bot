@@ -15,7 +15,7 @@ type Instrument = {
   symbol: string;
   display_name: string;
   quote: { status: string; age_seconds: number | null; latest_quote_utc: string | null; freshness_limit_seconds: number };
-  timeframes: Record<"M15" | "H1" | "D1", Frame>;
+  timeframes: Record<string, Frame>;
 };
 type Payload = {
   generated_at_utc: string;
@@ -79,12 +79,12 @@ export default function MarketDataDiagnostics() {
       </div>
       <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "760px", fontSize: "13px" }}>
         <thead><tr style={{ textAlign: "left", borderBottom: "1px solid var(--line, #555)" }}>
-          {["Instrument", "Quote", "M15", "H1", "D1 / pivots"].map(label => <th key={label} style={{ padding: "10px 8px" }}>{label}</th>)}
+          {["Instrument", "Quote", "M1", "M3", "M5", "M15", "M30", "H1", "H2", "H4", "H8", "D1 / pivots"].map(label => <th key={label} style={{ padding: "10px 8px" }}>{label}</th>)}
         </tr></thead>
         <tbody>{data.instruments.map(item => <tr key={item.symbol} style={{ borderBottom: "1px solid var(--line, rgba(127,127,127,.2))" }}>
           <td style={{ padding: "10px 8px" }}><b>{item.symbol}</b><div style={{ opacity: .7 }}>{item.display_name}</div></td>
           <td style={{ padding: "10px 8px" }}><Status value={item.quote.status}/><div style={{ opacity: .7 }}>{ageLabel(item.quote.age_seconds)} old</div></td>
-          {(["M15", "H1", "D1"] as const).map(frame => {
+          {(["M1", "M3", "M5", "M15", "M30", "H1", "H2", "H4", "H8", "D1"] as const).map(frame => {
             const value = item.timeframes[frame];
             return <td key={frame} style={{ padding: "10px 8px" }}>
               <Status value={value.status}/>
@@ -95,7 +95,7 @@ export default function MarketDataDiagnostics() {
           })}
         </tr>)}</tbody>
       </table>
-      <p style={{ fontSize: "12px", opacity: .7, marginBottom: 0 }}>FRESH means candle history meets the 60-candle threshold and the latest completed candle is within its timeframe freshness limit. D1 pivot availability is reported separately because pivots need a fresh daily candle, not 60 daily candles.</p>
+      <p style={{ fontSize: "12px", opacity: .7, marginBottom: 0 }}>FRESH means the latest completed candle is within its timeframe freshness limit and the stored history meets the requirement (60 candles for intraday frames; one completed daily candle for D1 pivots). Strategy signals remain limited to M15 and H1.</p>
     </>}
   </section>;
 }
