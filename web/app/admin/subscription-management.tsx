@@ -9,9 +9,9 @@ type AuditLog = { id: number; event_type: string; target_user_id: string | null;
 
 export default function SubscriptionManagement({ settings, submissions, auditLogs }: { settings: Settings | null; submissions: Submission[]; auditLogs: AuditLog[] }) {
   const router = useRouter();
-  const [price, setPrice] = useState(settings?.monthly_price?.toString() ?? "");
-  const [currency, setCurrency] = useState(settings?.currency ?? "");
-  const [instructions, setInstructions] = useState(settings?.payment_instructions ?? "");
+  const [price, setPrice] = useState(settings?.monthly_price?.toString() ?? "250");
+  const [currency, setCurrency] = useState(settings?.currency ?? "AED");
+  const [instructions, setInstructions] = useState(settings?.payment_instructions ?? "Payment method: BOTIM Pay\nBOTIM Pay number: +971 56 510 7701\nPay AED 250 for one month of DXB Signals. Submit your payment confirmation for administrator verification. Subscription activation happens only after payment approval.");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
