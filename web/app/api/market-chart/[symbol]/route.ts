@@ -30,7 +30,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sym
     return NextResponse.json({ status: "DATA_UNAVAILABLE", reason: "Unsupported instrument or timeframe." }, { status: 400 });
   }
 
-  const includeHistory = access.isAdmin && request.nextUrl.searchParams.get("history") === "1";
+  const includeHistory = true;
   const webApiToken = process.env.WEB_API_TOKEN?.trim();
   const base = process.env.XM_BOT_API_URL?.replace(/\/$/, "");
   let backendPayload: unknown = null;
