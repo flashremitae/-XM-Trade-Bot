@@ -101,3 +101,30 @@
 .levelGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 @media(max-width:900px){.healthGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.workspacePanel{padding:13px}.workspacePanelHeading{align-items:flex-start;flex-direction:column}.analysisGrid{grid-template-columns:1fr}.levelGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.panelStatus{white-space:normal}}
+
+
+/* Native XM MT5 chart */
+.xmNativeChart{width:100%;background:#0b1725;padding:10px 12px 12px;color:#dce8f5;overflow:hidden}
+.xmNativeLegend{display:flex;flex-wrap:wrap;gap:16px;padding:3px 4px 10px;color:#aebed0;font-size:10px}
+.xmNativeLegend span{display:inline-flex;align-items:center;gap:6px}
+.xmNativeLegend i{display:inline-block;width:16px;height:3px;border-radius:2px}
+.legendCandle{background:#2fc69b}.legendEma20{background:#f2c66d}.legendEma50{background:#69a9ff}.legendRsi{background:#c18aff}
+.xmNativeChart svg{display:block;width:100%;height:auto;overflow:visible}
+.xmGridLine{stroke:#24364a;stroke-width:1}
+.xmAxisText{fill:#8fa4ba;font-size:10px}
+.xmCandleUp{stroke:#2fc69b;stroke-width:1.2}.xmCandleDown{stroke:#f06f79;stroke-width:1.2}
+.xmCandleBodyUp{fill:#2fc69b;stroke:#2fc69b}.xmCandleBodyDown{fill:#f06f79;stroke:#f06f79}
+.xmEma20{stroke:#f2c66d;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.xmEma50{stroke:#69a9ff;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.xmLevel{stroke-width:1;stroke-dasharray:5 4;opacity:.9}
+.xmLevel-pivot{stroke:#9baec4}.xmLevel-fib{stroke:#c18aff}.xmLevel-entry{stroke:#2fc69b;stroke-width:2}.xmLevel-stop{stroke:#f06f79;stroke-width:2}.xmLevel-target{stroke:#64b8a7}
+.xmLevelText{fill:#dce8f5;font-size:9px;paint-order:stroke;stroke:#0b1725;stroke-width:3px;stroke-linejoin:round}
+.xmRsiHeader{display:flex;justify-content:space-between;padding:6px 4px;color:#9fb2c7;font-size:10px}
+.xmRsiGuide{stroke:#41516a;stroke-width:1;stroke-dasharray:4 4}
+.xmRsiLine{stroke:#c18aff;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.xmChartFooter{padding:6px 4px 0;color:#8197af;font-size:9px}
+.xmNativeChartEmpty{min-height:420px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:30px;background:#0b1725;color:#dce8f5;text-align:center}
+.xmNativeChartEmpty b{font-size:13px;letter-spacing:1px}
+.xmNativeChartEmpty span{max-width:560px;color:#aebed0;font-size:11px;line-height:1.7}
+.xmNativeChartEmpty small{color:#8197af;font-size:9px}
+@media(max-width:620px){.xmNativeChart{padding:8px 4px}.xmNativeLegend{gap:9px;font-size:9px}.xmAxisText{font-size:8px}.xmNativeChartEmpty{min-height:340px;padding:20px}}
