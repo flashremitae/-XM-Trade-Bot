@@ -169,7 +169,8 @@ def collect_market_data():
 
                 continue
 
-            if rates is None or len(rates) < 61:
+            minimum_raw_bars = 2 if label == "D1" else 61
+            if rates is None or len(rates) < minimum_raw_bars:
                 print(
                     f"INSUFFICIENT HISTORY: {symbol} {label}"
                 )
@@ -190,7 +191,8 @@ def collect_market_data():
                     "close": float(row["close"]),
                 })
 
-            if len(candles) < 50:
+            minimum_closed_candles = 1 if label == "D1" else 50
+            if len(candles) < minimum_closed_candles:
                 continue
 
             series.append({
