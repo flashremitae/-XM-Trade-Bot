@@ -128,3 +128,16 @@
 .xmNativeChartEmpty span{max-width:560px;color:#aebed0;font-size:11px;line-height:1.7}
 .xmNativeChartEmpty small{color:#8197af;font-size:9px}
 @media(max-width:620px){.xmNativeChart{padding:8px 4px}.xmNativeLegend{gap:9px;font-size:9px}.xmAxisText{font-size:8px}.xmNativeChartEmpty{min-height:340px;padding:20px}}
+
+
+/* Interactive XM candle chart controls */
+.xmChartToolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:5px 4px 10px;border-bottom:1px solid #20344a;margin-bottom:8px}
+.xmChartControls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.xmChartControls button{border:1px solid #38516d;border-radius:4px;background:#12243a;color:#dce8f5;padding:6px 10px;font:600 10px "DM Sans",sans-serif;cursor:pointer}
+.xmChartControls button:hover{border-color:#68baff;color:#fff}
+.xmChartControls span{color:#91a7bf;font-size:9px;padding-left:4px}
+.xmCandleReadout{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:#b7c8da;font-size:9px}
+.xmCandleReadout b{color:#eef4fc;font-weight:600}
+.xmCrosshair{stroke:#d7e5f5;stroke-width:1;stroke-dasharray:3 4;opacity:.75;pointer-events:none}
+.xmNativeChart svg[aria-label^="Interactive"]{cursor:crosshair;user-select:none}
+@media(max-width:620px){.xmChartToolbar{align-items:flex-start}.xmCandleReadout{gap:7px}.xmChartControls button{padding:6px 8px}}
