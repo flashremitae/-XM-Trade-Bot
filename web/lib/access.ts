@@ -31,7 +31,15 @@ export function isSameOriginRequest(request: Request) {
   if (!origin) return false;
 
   try {
-    return new URL(origin).origin === new URL(request.url).origin;
+    const originUrl = new URL(origin);
+    const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+    const host = forwardedHost || request.headers.get("host");
+    const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const protocol = forwardedProto ? `${forwardedProto.replace(/:$/, "")}:` : new URL(request.url).protocol;
+
+    if (!host) return originUrl.origin === new URL(request.url).origin;
+    return originUrl.host.toLowerCase() === host.toLowerCase()
+      && originUrl.protocol === protocol;
   } catch {
     return false;
   }
