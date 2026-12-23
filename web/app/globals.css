@@ -141,3 +141,6 @@
 .xmCrosshair{stroke:#d7e5f5;stroke-width:1;stroke-dasharray:3 4;opacity:.75;pointer-events:none}
 .xmNativeChart svg[aria-label^="Interactive"]{cursor:crosshair;user-select:none}
 @media(max-width:620px){.xmChartToolbar{align-items:flex-start}.xmCandleReadout{gap:7px}.xmChartControls button{padding:6px 8px}}
+
+.xmHistoryError{margin:8px 0;padding:8px 10px;border:1px solid #754b3b;border-radius:5px;color:#ffc5a8;background:rgba(120,55,30,.12);font-size:11px}
+.xmChartControls button:disabled{opacity:.55;cursor:not-allowed}
